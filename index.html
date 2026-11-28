@@ -823,7 +823,7 @@
       </div>
       <div class="flex flex-col sm:flex-row gap-2">
         <button type="button" onclick="carregarRankingContexto()" class="market-button flex-1">Consultar ranking</button>
-        <button type="button" onclick="carregarRankingContexto()" class="secondary flex-1">Atualizar consulta</button>
+        <button type="button" onclick="atualizarContextoHojeEConsultar()" class="secondary flex-1">Atualizar base contextual</button>
       </div>
       <p class="text-[9px] text-gray-500">A base contextual é atualizada automaticamente. As consultas desta tela leem o snapshot salvo no Neon e não repetem a coleta na ESPN.</p>
       <div id="context-status" class="text-[10px] text-gray-400" aria-live="polite">Selecione os filtros e consulte o ranking. A base é atualizada automaticamente.</div>
@@ -984,7 +984,7 @@ function switchTab(tab) {
   } else if (tab === 'context') {
     const contextDate = document.getElementById('context-date');
     if(contextDate && !contextDate.value) contextDate.value = data.value;
-    carregarRankingContexto();
+    atualizarContextoHojeEConsultar();
   }
 }
 
@@ -2290,6 +2290,42 @@ function contextoParams() {
   const stat = document.getElementById('context-stat').value;
   const window = document.getElementById('context-window').value;
   return { date, venue, position, stat, window };
+}
+
+async function atualizarContextoHojeEConsultar() {
+  const contextDate = document.getElementById('context-date');
+  const status = document.getElementById('context-status');
+  const today = new Date().toLocaleDateString('en-CA');
+  if (contextDate) contextDate.value = today;
+  if (status) status.innerText = 'Verificando a base contextual de hoje...';
+
+  try {
+    let ensure = await requisicao('/context/defense/ensure?date=' + encodeURIComponent(today));
+
+    if (ensure.status === 'refreshing') {
+      if (status) status.innerText = 'A base contextual de hoje já está sendo atualizada...';
+      for (let attempt = 0; attempt < 30; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        const check = await requisicao('/context/defense/status?date=' + encodeURIComponent(today));
+        if (check.status === 'ready') {
+          ensure = check;
+          break;
+        }
+      }
+    }
+
+    if (ensure.status === 'ok' || ensure.status === 'ready') {
+      if (status) status.innerText = 'Base contextual de hoje disponível. Consultando ranking...';
+      await carregarRankingContexto();
+      return;
+    }
+
+    if (status) status.innerText = ensure.message || 'Não foi possível atualizar a base contextual de hoje.';
+    await carregarRankingContexto();
+  } catch (error) {
+    if (status) status.innerText = 'Falha na atualização automática: ' + error.message;
+    await carregarRankingContexto();
+  }
 }
 
 async function carregarRankingContexto() {
