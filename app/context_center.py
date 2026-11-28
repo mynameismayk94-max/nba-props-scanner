@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from typing import Callable
+import threading
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from psycopg.types.json import Jsonb
@@ -98,6 +99,7 @@ def create_context_router(
     router = APIRouter(tags=["Central de Contexto NBA"])
     context_timezone = ZoneInfo("America/Sao_Paulo")
     teams = tuple(sorted(set(team_abbreviations)))
+    ensure_refresh_lock = threading.Lock()
     # O refresh altera snapshots persistidos e consome chamadas externas;
     # exige a mesma chave administrativa das demais rotinas de escrita.
     route_dependencies = [Depends(admin_dependency)] if admin_dependency else []
@@ -289,6 +291,63 @@ def create_context_router(
             "errors": errors,
             "message": message
         }
+
+    @router.get("/context/defense/ensure")
+    def ensure_today_context(
+        selected_date: str | None = Query(default=None, alias="date")
+    ):
+        """Garante que o snapshot de hoje exista sem expor refresh histórico.
+
+        A rotina agendada continua sendo a principal fonte de atualização.
+        Esta rota funciona como uma rede de segurança para a abertura da tela:
+        somente a data atual de São Paulo pode ser atualizada automaticamente,
+        e a coleta só é executada quando o snapshot do dia ainda não está completo.
+        """
+        target_date = parse_date(selected_date) if selected_date else datetime.now(context_timezone).date()
+        today = datetime.now(context_timezone).date()
+        if target_date != today:
+            raise HTTPException(
+                status_code=400,
+                detail="A atualização automática só pode garantir a data atual."
+            )
+
+        ensure_table()
+        with get_database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT COUNT(*)
+                    FROM context_defense_snapshots
+                    WHERE snapshot_date = %s
+                    """,
+                    (target_date,)
+                )
+                saved = int(cursor.fetchone()[0] or 0)
+
+        if saved == len(teams):
+            return {
+                "status": "ready",
+                "date": target_date.isoformat(),
+                "teams_expected": len(teams),
+                "teams_saved": saved,
+                "message": "Base contextual de hoje já está disponível."
+            }
+
+        if not ensure_refresh_lock.acquire(blocking=False):
+            return {
+                "status": "refreshing",
+                "date": target_date.isoformat(),
+                "teams_expected": len(teams),
+                "teams_saved": saved,
+                "message": "A base contextual de hoje já está sendo atualizada."
+            }
+
+        try:
+            result = refresh_defense_context(target_date.isoformat())
+            result["triggered_by"] = "ensure_today_context"
+            return result
+        finally:
+            ensure_refresh_lock.release()
 
     @router.get("/context/defense/rankings")
     def defense_rankings(
