@@ -2379,7 +2379,7 @@ async function carregarRankingContexto() {
         '<td class="font-bold text-white">' + numero(item.allowed_per_game, 1) + '</td>' +
         '<td>' + numero(item.allowed_per_player, 2) + '</td>' +
         '<td>' + sample + '</td></tr>';
-    }).join('') || '<tr><td colspan="7" class="text-gray-400">Sem amostra válida para os filtros selecionados.</td></tr>';
+    }).join('') || '<tr><td colspan="6" class="text-gray-400">Sem amostra válida para os filtros selecionados.</td></tr>';
     document.getElementById('context-ranking-count').innerText = result.teams_available + ' equipes';
     atualizarIndicacaoDeslizeContexto();
     const venueLabel = p.venue === 'home' ? 'em casa' : p.venue === 'away' ? 'fora de casa' : 'todos os jogos';
