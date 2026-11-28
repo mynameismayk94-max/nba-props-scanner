@@ -829,26 +829,26 @@
       <div id="context-status" class="text-[10px] text-gray-400" aria-live="polite">Selecione os filtros e consulte o ranking. A base é atualizada automaticamente.</div>
     </div>
 
+    <div id="context-team-detail" class="glass-panel p-3 space-y-2">
+      <h3 class="text-xs font-semibold text-white">Detalhamento da equipe</h3>
+      <p class="text-[10px] text-gray-500">Selecione uma equipe no ranking para ver o contexto das três posições.</p>
+    </div>
+
     <div class="glass-panel p-3 space-y-2">
       <div class="flex items-center justify-between gap-2">
         <h3 class="text-xs font-semibold text-white">Ranking defensivo</h3>
         <span id="context-ranking-count" class="text-[9px] text-gray-500">— equipes</span>
       </div>
-      <p class="text-[9px] text-gray-500">Ranking ordenado pelo total cedido por jogo; a média por aparição é complementar. Perfil relativo entre as equipes disponíveis. Clique em uma equipe para abrir o detalhamento.</p>
+      <p class="text-[9px] text-gray-500">Ranking ordenado pelo total cedido por jogo; a média por aparição é complementar. O perfil é relativo entre as equipes disponíveis. Clique em uma equipe para abrir o detalhamento.</p>
       <div id="context-scroll-hint" class="context-scroll-hint"><span>Deslize para ver mais colunas</span><span aria-hidden="true">→</span></div>
       <div id="context-ranking-wrap" class="tablewrap context-ranking-wrap">
         <table>
-          <thead><tr><th>#</th><th>Equipe</th><th>Total/jogo</th><th>Por aparição</th><th>Jogos</th><th>Participações</th><th>Perfil</th></tr></thead>
+          <thead><tr><th>#</th><th>Equipe</th><th>Perfil</th><th>Total/jogo</th><th>Por aparição</th><th>Amostra</th></tr></thead>
           <tbody id="context-ranking-table" class="text-gray-300">
-            <tr><td colspan="7" class="text-gray-400">Aguardando consulta.</td></tr>
+            <tr><td colspan="6" class="text-gray-400">Aguardando consulta.</td></tr>
           </tbody>
         </table>
       </div>
-    </div>
-
-    <div id="context-team-detail" class="glass-panel p-3 space-y-2">
-      <h3 class="text-xs font-semibold text-white">Detalhamento da equipe</h3>
-      <p class="text-[10px] text-gray-500">Selecione uma equipe no ranking para ver o contexto das três posições.</p>
     </div>
   </section>
 
@@ -2292,22 +2292,40 @@ function contextoParams() {
   return { date, venue, position, stat, window };
 }
 
+function mostrarProgressoContexto(mensagem, detalhe = 'Isso pode levar alguns segundos.') {
+  const status = document.getElementById('context-status');
+  if (!status) return;
+  status.innerHTML =
+    '<div class="scanner-loading p-2" role="status" aria-live="polite">' +
+      '<div class="flex items-center justify-between gap-2">' +
+        '<span class="text-[11px] font-semibold text-emerald-300">' + escapeHtml(mensagem) + '</span>' +
+        '<span class="text-[9px] text-gray-500">Aguarde</span>' +
+      '</div>' +
+      '<div class="scanner-loading-track"><div class="scanner-loading-bar"></div></div>' +
+      '<p class="text-[9px] text-gray-500">' + escapeHtml(detalhe) + '</p>' +
+    '</div>';
+}
+
 async function atualizarContextoHojeEConsultar() {
   const contextDate = document.getElementById('context-date');
   const status = document.getElementById('context-status');
   const today = new Date().toLocaleDateString('en-CA');
   if (contextDate) contextDate.value = today;
-  if (status) status.innerText = 'Verificando a base contextual de hoje...';
+  mostrarProgressoContexto('Atualizando contexto NBA de hoje', 'Verificando a base e, se necessário, atualizando as 30 equipes.');
 
   try {
     let ensure = await requisicao('/context/defense/ensure?date=' + encodeURIComponent(today));
 
     if (ensure.status === 'refreshing') {
-      if (status) status.innerText = 'A base contextual de hoje já está sendo atualizada...';
+      mostrarProgressoContexto('Atualizando contexto NBA de hoje', 'A atualização já está em andamento. A tela continuará acompanhando até concluir.');
       for (let attempt = 0; attempt < 30; attempt++) {
         await new Promise(resolve => setTimeout(resolve, 2000));
         const check = await requisicao('/context/defense/status?date=' + encodeURIComponent(today));
         if (check.status === 'ready') {
+          ensure = check;
+          break;
+        }
+        if (check.status === 'error') {
           ensure = check;
           break;
         }
@@ -2334,7 +2352,7 @@ async function carregarRankingContexto() {
   const p = contextoParams();
   const status = document.getElementById('context-status');
   const body = document.getElementById('context-ranking-table');
-  body.innerHTML = '<tr><td colspan="7" class="text-gray-400">Consultando dados salvos...</td></tr>';
+  body.innerHTML = '<tr><td colspan="6" class="text-gray-400">Consultando dados salvos...</td></tr>';
   status.innerText = 'Lendo snapshot contextual do Neon...';
   try {
     const query = '/context/defense/rankings?date=' + encodeURIComponent(p.date) +
@@ -2343,7 +2361,7 @@ async function carregarRankingContexto() {
     const result = await requisicao(query);
     if (requestId !== contextRankingRequestId) return;
     if(result.status === 'not_ready') {
-      body.innerHTML = '<tr><td colspan="7" class="text-amber-300">Ainda não há dados para esta data. A base é atualizada automaticamente.</td></tr>';
+      body.innerHTML = '<tr><td colspan="6" class="text-amber-300">Ainda não há dados para esta data. A base é atualizada automaticamente.</td></tr>';
       document.getElementById('context-ranking-count').innerText = '0 equipes';
       status.innerText = result.message;
       return;
@@ -2354,11 +2372,13 @@ async function carregarRankingContexto() {
         : item.rank > Math.round(result.ranking.length * .75)
           ? '<span class="text-red-400">Mais vulnerável</span>'
           : '<span class="text-gray-400">Intermediária</span>';
+      const sample = (item.games_analyzed || 0) + 'j / ' + (item.player_appearances || 0) + ' part.';
       return '<tr data-context-team="' + escapeHtml(item.team) + '" class="cursor-pointer" onclick="carregarDetalheContexto(\'' + escapeHtml(item.team) + '\')">' +
         '<td>' + item.rank + '</td><td class="font-bold text-white">' + escapeHtml(nomeEquipeContexto(item.team)) + '</td>' +
+        '<td>' + label + '</td>' +
         '<td class="font-bold text-white">' + numero(item.allowed_per_game, 1) + '</td>' +
         '<td>' + numero(item.allowed_per_player, 2) + '</td>' +
-        '<td>' + (item.games_analyzed || 0) + '</td><td>' + (item.player_appearances || 0) + '</td><td>' + label + '</td></tr>';
+        '<td>' + sample + '</td></tr>';
     }).join('') || '<tr><td colspan="7" class="text-gray-400">Sem amostra válida para os filtros selecionados.</td></tr>';
     document.getElementById('context-ranking-count').innerText = result.teams_available + ' equipes';
     atualizarIndicacaoDeslizeContexto();
@@ -2369,7 +2389,7 @@ async function carregarRankingContexto() {
     status.innerText = result.stat_label + ' · posição ' + result.position + ' · ' + venueNote +
       ' · ' + result.date + ' · ranking relativo entre equipes disponíveis; menor valor = menos produção cedida.';
   } catch(error) {
-    body.innerHTML = '<tr><td colspan="7" class="text-red-400">Falha ao consultar ranking contextual.</td></tr>';
+    body.innerHTML = '<tr><td colspan="6" class="text-red-400">Falha ao consultar ranking contextual.</td></tr>';
     status.innerText = 'Erro: ' + error.message;
   }
 }
