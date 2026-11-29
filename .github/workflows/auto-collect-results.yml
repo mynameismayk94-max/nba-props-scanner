@@ -5,12 +5,18 @@ on:
     paths:
       - ".github/workflows/auto-collect-results.yml"
   workflow_dispatch:
+  workflow_run:
+    workflows:
+      - "Auditoria independente — captura e apuração"
+    types:
+      - completed
   schedule:
     - cron: "15 10 * * *"
       timezone: "America/Sao_Paulo"
 
 jobs:
   collect:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -25,4 +31,4 @@ jobs:
             exit 1
           fi
 
-          curl --fail --show-error --silent             --retry 3             --retry-delay 10             --retry-all-errors             --max-time 600             --header "X-Admin-Key: ${STAGING_ADMIN_API_KEY}"             "https://nba-props-scanner-staging.onrender.com/collect-pending-results?max_combinations=100"
+          curl --fail --show-error --silent             --retry 3 --retry-delay 10 --retry-all-errors --max-time 600             --header "X-Admin-Key: ${STAGING_ADMIN_API_KEY}"             "https://nba-props-scanner-staging.onrender.com/collect-pending-results?max_combinations=100"
