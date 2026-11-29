@@ -1,9 +1,6 @@
 name: Auto collect pending results
 
 on:
-  push:
-    paths:
-      - ".github/workflows/auto-collect-results.yml"
   workflow_dispatch:
   workflow_run:
     workflows:
