@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/capture-independent-audit.yml"
   workflow_dispatch:
+  workflow_dispatch:
     inputs:
       api_base:
         description: "API base URL (staging by default for manual tests)"
