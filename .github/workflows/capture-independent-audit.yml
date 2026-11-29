@@ -16,8 +16,6 @@ on:
         required: false
         type: string
   schedule:
-    # Execução principal: 09:07 (horário de São Paulo).
-    # Segunda janela de segurança: 09:37.
     - cron: "8 9 * * *"
       timezone: "America/Sao_Paulo"
     - cron: "38 9 * * *"
@@ -58,27 +56,19 @@ jobs:
           echo "API: $API_BASE"
           echo "Date: $TARGET_DATE"
 
-          echo "::group::Rotina diária híbrida"
-          RESPONSE="$(curl --fail --show-error --silent \
-            --retry 3 \
-            --retry-delay 5 \
-            --retry-all-errors \
-            --max-time 1800 \
-            --header "X-Admin-Key: ${STAGING_ADMIN_API_KEY}" \
-            "${API_BASE}/refresh-audit?date=${TARGET_DATE}")"
+          echo "::group::Captura + apuração principal"
+          RESPONSE="$(curl --fail --show-error --silent             --retry 3 --retry-delay 5 --retry-all-errors --max-time 1800             --header "X-Admin-Key: ${STAGING_ADMIN_API_KEY}"             "${API_BASE}/refresh-audit?date=${TARGET_DATE}")"
           echo "$RESPONSE"
           echo "::endgroup::"
 
-          echo "::group::Recovery — dia anterior"
-          echo "Executando segunda tentativa da mesma rotina para capturar resultados tardios."
-          RECOVERY_RESPONSE="$(curl --fail --show-error --silent \
-            --retry 5 \
-            --retry-delay 15 \
-            --retry-all-errors \
-            --max-time 1800 \
-            --header "X-Admin-Key: ${STAGING_ADMIN_API_KEY}" \
-            "${API_BASE}/refresh-audit?date=${TARGET_DATE}")"
+          echo "::group::Recovery — segunda execução idempotente"
+          RECOVERY_RESPONSE="$(curl --fail --show-error --silent             --retry 5 --retry-delay 15 --retry-all-errors --max-time 1800             --header "X-Admin-Key: ${STAGING_ADMIN_API_KEY}"             "${API_BASE}/refresh-audit?date=${TARGET_DATE}")"
           echo "$RECOVERY_RESPONSE"
+          echo "::endgroup::"
+
+          echo "::group::Coleta explícita de resultados pendentes"
+          COLLECT_RESPONSE="$(curl --fail --show-error --silent             --retry 3 --retry-delay 10 --retry-all-errors --max-time 600             --header "X-Admin-Key: ${STAGING_ADMIN_API_KEY}"             "${API_BASE}/collect-pending-results?max_combinations=100")"
+          echo "$COLLECT_RESPONSE"
           echo "::endgroup::"
 
           echo "Auditoria independente concluída."
