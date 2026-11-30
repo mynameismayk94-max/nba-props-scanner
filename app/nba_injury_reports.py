@@ -57,10 +57,16 @@ def _player_name_patterns(player_name):
     parts = name.split(" ")
     patterns = [re.escape(name)]
     if len(parts) >= 2:
+        # Formato comum dos relatórios NBA: sobrenome, nome.
         patterns.append(
             re.escape(parts[-1]) + r"\s*,\s*" + re.escape(" ".join(parts[:-1]))
         )
-    return patterns
+        # Sufixos (Jr., III) e sobrenomes compostos/hifenizados são
+        # publicados como "Sobrenome Sufixo, Nome".
+        patterns.append(
+            re.escape(" ".join(parts[1:])) + r"\s*,\s*" + re.escape(parts[0])
+        )
+    return list(dict.fromkeys(patterns))
 
 
 def _normalize_matchup(matchup):
