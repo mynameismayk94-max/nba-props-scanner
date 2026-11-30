@@ -26,6 +26,7 @@ jobs:
               ("2026-11-18", "Scottie Barnes", "TOR", "WSH", "401910012"),
               ("2026-11-18", "RJ Barrett", "TOR", "WSH", "401910012"),
               ("2026-11-18", "Austin Reaves", "LAL", "UTAH", "401910017"),
+              ("2026-11-28", "Jaime Jaquez Jr.", "MIL", "OKC", "401910049"),
           ]
 
           for day, player, team, opponent, game_id in cases:
