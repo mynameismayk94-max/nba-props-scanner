@@ -5495,6 +5495,10 @@ def collect_results(
     ),
     market: str = Query(
         default="assists"
+    ),
+    audit_player_id: Optional[str] = Query(
+        default=None,
+        description="Restringe a coleta exclusivamente à auditoria independente deste jogador."
     )
 ):
 
@@ -5575,6 +5579,7 @@ def collect_results(
                     payload
                 FROM candidate_snapshots s
                 WHERE s.selected_date = %s AND s.market = %s
+                    AND %s IS NULL
                     AND NOT EXISTS (
                         SELECT 1
                         FROM candidate_results r
@@ -5594,6 +5599,7 @@ def collect_results(
                     s.payload
                 FROM audit_snapshots s
                 WHERE s.selected_date = %s AND s.market = %s
+                    AND (%s IS NULL OR s.player_id = %s)
                     AND NOT EXISTS (
                         SELECT 1
                         FROM audit_results r
@@ -5611,7 +5617,10 @@ def collect_results(
 
                 ORDER BY player_name, snapshot_source
                 """,
-                (target_date, market, target_date, market)
+                (
+                    target_date, market, audit_player_id,
+                    target_date, market, audit_player_id, audit_player_id
+                )
             )
             snapshots = cursor.fetchall()
 
@@ -5993,6 +6002,8 @@ def collect_results(
     return {
         "date": selected_date,
         "market": market,
+        "scope": "audit_player_only" if audit_player_id else "all_pending",
+        "player_id": audit_player_id,
         "status": "processed",
         "results_saved_this_run": operational_inserted + audit_inserted,
         "operational_results_saved": operational_inserted,
