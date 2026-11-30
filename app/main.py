@@ -5579,7 +5579,7 @@ def collect_results(
                     payload
                 FROM candidate_snapshots s
                 WHERE s.selected_date = %s AND s.market = %s
-                    AND %s IS NULL
+                    AND %s::text IS NULL
                     AND NOT EXISTS (
                         SELECT 1
                         FROM candidate_results r
@@ -5599,7 +5599,7 @@ def collect_results(
                     s.payload
                 FROM audit_snapshots s
                 WHERE s.selected_date = %s AND s.market = %s
-                    AND (%s IS NULL OR s.player_id = %s)
+                    AND (%s::text IS NULL OR s.player_id::text = %s::text)
                     AND NOT EXISTS (
                         SELECT 1
                         FROM audit_results r
