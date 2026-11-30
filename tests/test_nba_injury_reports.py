@@ -62,6 +62,36 @@ class OfficialNbaInjuryReportTests(unittest.TestCase):
         self.assertEqual(result["status"], "Out")
         self.assertIn("05_30PM", result["report_url"])
 
+    def test_matches_jaime_jaquez_jr_report_order(self):
+        report = (
+            "Matchup MIL@OKC Milwaukee Bucks "
+            "Jaquez Jr., Jaime Out Injury/Illness - Right Ankle Impingement"
+        )
+        self.assertEqual(
+            _status_for_player(report, "MIL@OKC", "Jaime Jaquez Jr."),
+            "Out",
+        )
+
+    def test_matches_trey_murphy_iii_report_order(self):
+        report = (
+            "Matchup NOP@SAS New Orleans Pelicans "
+            "Murphy III, Trey Out Injury/Illness - Knee"
+        )
+        self.assertEqual(
+            _status_for_player(report, "NO@SA", "Trey Murphy III"),
+            "Out",
+        )
+
+    def test_matches_shai_gilgeous_alexander_hyphenated_surname(self):
+        report = (
+            "Matchup OKC@MIA Oklahoma City Thunder "
+            "Gilgeous-Alexander, Shai Out Injury/Illness - Back"
+        )
+        self.assertEqual(
+            _status_for_player(report, "OKC@MIA", "Shai Gilgeous-Alexander"),
+            "Out",
+        )
+
     def test_name_patterns_supports_full_name_and_report_order(self):
         patterns = _player_name_patterns("Draymond Green")
         self.assertEqual(len(patterns), 2)
