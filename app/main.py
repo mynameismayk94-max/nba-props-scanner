@@ -143,7 +143,7 @@ def require_admin_api_key(api_key: Optional[str] = Depends(admin_api_key_header)
     return True
 
 AUDIT_TIMEZONE = ZoneInfo("America/Sao_Paulo")
-AUDIT_START_DATE = date(2026, 11, 16)
+AUDIT_START_DATE = date(2026, 11, 19)
 # Coorte limpa para métricas acumuladas; preserva coleta e snapshots brutos.
 AUDIT_METRICS_START_DATE = date(2026, 11, 19)
 
