@@ -158,6 +158,19 @@ def audit_history_start_date():
     return AUDIT_START_DATE
 
 
+def should_finalize_audit_dnp(previous_attempt, attempt_date, roster_lookup_ok):
+    """Finaliza como DNP somente após duas consultas válidas em dias distintos."""
+    if not roster_lookup_ok or not previous_attempt:
+        return False
+
+    attempt_count, last_attempt_date = previous_attempt
+    return (
+        int(attempt_count or 0) >= 1
+        and last_attempt_date is not None
+        and last_attempt_date < attempt_date
+    )
+
+
 def audit_metrics_start_date():
     """Primeiro dia da coorte usada nos indicadores acumulados."""
     return AUDIT_METRICS_START_DATE
@@ -388,10 +401,25 @@ def initialize_database():
                         reason_code TEXT NOT NULL,
                         reason TEXT NOT NULL,
                         detail TEXT,
+                        attempt_count INTEGER NOT NULL DEFAULT 1,
+                        last_attempt_date DATE NOT NULL DEFAULT CURRENT_DATE,
                         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                         CONSTRAINT uq_audit_pending_reason
                             UNIQUE (selected_date, market, player_id)
                     )
+                    """
+                )
+
+                cursor.execute(
+                    """
+                    ALTER TABLE audit_pending_reasons
+                    ADD COLUMN IF NOT EXISTS attempt_count INTEGER NOT NULL DEFAULT 1
+                    """
+                )
+                cursor.execute(
+                    """
+                    ALTER TABLE audit_pending_reasons
+                    ADD COLUMN IF NOT EXISTS last_attempt_date DATE NOT NULL DEFAULT CURRENT_DATE
                     """
                 )
 
@@ -3031,6 +3059,7 @@ def get_game_team_player_status(
             active = athlete.get("active")
 
         return {
+            "lookup_ok": True,
             "player_id": athlete_id,
             "did_not_play": bool(did_not_play),
             "active": active,
@@ -3042,7 +3071,15 @@ def get_game_team_player_status(
             )
         }
 
-    return None
+    # A resposta do roster foi obtida e interpretada, mas o atleta não aparece
+    # nela. Isso é diferente de falha/indisponibilidade da consulta.
+    return {
+        "lookup_ok": True,
+        "player_id": target_id,
+        "did_not_play": False,
+        "active": None,
+        "reason": "not_listed_in_game_roster"
+    }
 
 
 def extract_player_game_from_summary(
@@ -5534,6 +5571,8 @@ def collect_results(
             detail="Banco de dados não configurado."
         )
 
+    attempt_date = datetime.now(AUDIT_TIMEZONE).date()
+
     schedule = fetch_espn_games(
         selected_date,
         enrich_context=False
@@ -5620,6 +5659,19 @@ def collect_results(
                 )
             )
             snapshots = cursor.fetchall()
+
+            cursor.execute(
+                """
+                SELECT player_id, attempt_count, last_attempt_date
+                FROM audit_pending_reasons
+                WHERE selected_date = %s AND market = %s
+                """,
+                (target_date, market)
+            )
+            pending_attempts = {
+                str(row[0]): (int(row[1] or 0), row[2])
+                for row in cursor.fetchall()
+            }
 
     if not snapshots:
         return {
@@ -5824,12 +5876,40 @@ def collect_results(
 
         if not player_game:
             if snapshot_source == "audit":
+                previous_attempt = pending_attempts.get(str(player_id))
+                if should_finalize_audit_dnp(
+                    previous_attempt,
+                    attempt_date,
+                    bool(roster_status and roster_status.get("lookup_ok"))
+                ):
+                    previous_count = int(previous_attempt[0] or 0)
+                    audit_no_results_to_save.append((
+                        target_date,
+                        market,
+                        str(player_id),
+                        player_name,
+                        team,
+                        opponent,
+                        "did_not_play",
+                        game_id,
+                        Jsonb({
+                            "minutes": 0.0,
+                            "reason": "not_found_after_second_daily_check",
+                            "successful_daily_checks": previous_count + 1,
+                            "game_date": selected_date,
+                            "source": "boxscore_and_game_roster"
+                        })
+                    ))
+                    audit_no_result_count += 1
+                    continue
+
                 audit_pending += 1
                 audit_pending_reasons_to_save.append((
                     target_date, market, str(player_id),
                     "player_not_found",
                     "Jogador não encontrado no boxscore da partida",
-                    f"game_id={game_id}"
+                    f"game_id={game_id}",
+                    bool(roster_status and roster_status.get("lookup_ok"))
                 ))
             else:
                 operational_pending += 1
@@ -5950,17 +6030,35 @@ def collect_results(
                     """
                     INSERT INTO audit_pending_reasons (
                         selected_date, market, player_id,
-                        reason_code, reason, detail, updated_at
+                        reason_code, reason, detail,
+                        attempt_count, last_attempt_date, updated_at
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, NOW())
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
                     ON CONFLICT (selected_date, market, player_id)
                     DO UPDATE SET
                         reason_code = EXCLUDED.reason_code,
                         reason = EXCLUDED.reason,
                         detail = EXCLUDED.detail,
+                        attempt_count = CASE
+                            WHEN EXCLUDED.last_attempt_date IS NULL
+                                THEN audit_pending_reasons.attempt_count
+                            WHEN audit_pending_reasons.last_attempt_date IS NULL
+                                THEN 1
+                            WHEN audit_pending_reasons.last_attempt_date < EXCLUDED.last_attempt_date
+                                THEN audit_pending_reasons.attempt_count + 1
+                            ELSE audit_pending_reasons.attempt_count
+                        END,
+                        last_attempt_date = COALESCE(
+                            EXCLUDED.last_attempt_date,
+                            audit_pending_reasons.last_attempt_date
+                        ),
                         updated_at = NOW()
                     """,
-                    row
+                    (
+                        *row[:6],
+                        1 if len(row) > 6 and row[6] else 0,
+                        attempt_date if len(row) > 6 and row[6] else None
+                    )
                 )
 
             # Um resultado concluído ou encerrado como DNP deixa de ter
