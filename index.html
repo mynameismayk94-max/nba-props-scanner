@@ -49,7 +49,9 @@
   .scanner-mobile-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
   .scanner-mobile-player { min-width: 0; }
   .scanner-mobile-player-name { color: #f9fafb; font-size: 12px; font-weight: 800; line-height: 1.25; }
+  .scanner-mobile-position { display: inline-flex; align-items: center; border: 1px solid rgba(16,185,129,.28); background: rgba(16,185,129,.09); color: #6ee7b7; border-radius: 5px; padding: 2px 5px; font-size: 8px; font-weight: 800; line-height: 1.2; white-space: nowrap; }
   .scanner-mobile-meta { color: #9ca3af; font-size: 9px; margin-top: 3px; }
+  .scanner-mobile-secondary-item small { display: block; color: #6b7280; font-size: 8px; margin-top: 3px; line-height: 1.25; }
   .scanner-mobile-chevron { color: #6b7280; font-size: 12px; transition: transform .18s ease; }
   .scanner-mobile-card[open] .scanner-mobile-chevron { transform: rotate(180deg); color: #34d399; }
   .scanner-mobile-core { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
@@ -1409,12 +1411,34 @@ function renderizarResultados(){
     const status5 = classificarContextoDefensivo(proj5, league5);
     const status10 = classificarContextoDefensivo(proj10, league10);
 
+    // Minutagem L10 calculada somente com os jogos recentes já presentes no payload.
+    const recentMinutesL10 = (Array.isArray(p.recent_games) ? p.recent_games : [])
+      .slice(0, 10)
+      .map(game => Number(game?.minutes))
+      .filter(value => Number.isFinite(value) && value > 0);
+    const minutesAverageL10 = recentMinutesL10.length
+      ? recentMinutesL10.reduce((sum, value) => sum + value, 0) / recentMinutesL10.length
+      : null;
+    const sortedMinutesL10 = [...recentMinutesL10].sort((a, b) => a - b);
+    const middleMinutesL10 = Math.floor(sortedMinutesL10.length / 2);
+    const minutesMedianL10 = sortedMinutesL10.length
+      ? (sortedMinutesL10.length % 2
+          ? sortedMinutesL10[middleMinutesL10]
+          : (sortedMinutesL10[middleMinutesL10 - 1] + sortedMinutesL10[middleMinutesL10]) / 2)
+      : null;
+    const minutesStdL10 = minutesAverageL10 == null
+      ? null
+      : Math.sqrt(recentMinutesL10.reduce((sum, value) => sum + Math.pow(value - minutesAverageL10, 2), 0) / recentMinutesL10.length);
+    const minutesCvL10 = minutesStdL10 != null && minutesAverageL10 > 0
+      ? minutesStdL10 / minutesAverageL10 * 100
+      : null;
+
     html += '<details class="scanner-mobile-card">';
     html += '<summary>';
     html += '<div class="scanner-mobile-card-head">';
     html += '<div class="scanner-mobile-player">';
-    html += '<div class="scanner-mobile-player-name">' + escapeHtml(p.player) + '</div>';
-    html += '<div class="scanner-mobile-meta">' + escapeHtml(p.team || '—') + ' · ' + escapeHtml(p.position || '—') + ' · vs ' + escapeHtml(p.opponent || '—') + '</div>';
+    html += '<div class="flex items-center gap-2 flex-wrap"><div class="scanner-mobile-player-name">' + escapeHtml(p.player) + '</div><span class="scanner-mobile-position">' + escapeHtml(p.position || 'POS —') + '</span></div>';
+    html += '<div class="scanner-mobile-meta">' + escapeHtml(p.team || '—') + ' vs ' + escapeHtml(p.opponent || '—') + '</div>';
     html += '<div class="mt-1">' + disponibilidadeResumo(p) + '</div>';
     html += '</div>';
     html += '<div class="scanner-mobile-chevron" aria-hidden="true">▼</div>';
@@ -1427,9 +1451,10 @@ function renderizarResultados(){
     html += '</div>';
 
     html += '<div class="scanner-mobile-secondary">';
-    html += '<div class="scanner-mobile-secondary-item">Minutos L5 <strong>' + numero(p.minutes_last5_avg, 1) + '</strong></div>';
-    html += '<div class="scanner-mobile-secondary-item">Presença ' + celulaParticipacaoEquipe(p) + '</div>';
+    html += '<div class="scanner-mobile-secondary-item">Minutos L5 <strong>' + numero(p.minutes_last5_avg, 1) + ' min</strong></div>';
+    html += '<div class="scanner-mobile-secondary-item">Minutos L10 <strong>' + (minutesAverageL10 == null ? '—' : numero(minutesAverageL10, 1) + ' min') + '</strong><small>Mediana ' + (minutesMedianL10 == null ? '—' : numero(minutesMedianL10, 1)) + ' · CV ' + (minutesCvL10 == null ? '—' : numero(minutesCvL10, 0) + '%') + '</small></div>';
     html += '</div>';
+    html += '<div class="scanner-mobile-secondary-item mt-1">Presença ' + celulaParticipacaoEquipe(p) + '</div>';
     html += '</summary>';
 
     html += '<div class="scanner-mobile-details">';
