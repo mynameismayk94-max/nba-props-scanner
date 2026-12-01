@@ -893,9 +893,10 @@
           </tbody>
         </table>
       </div>
+      <div id="context-team-detail-anchor"></div>
       <div id="context-team-detail" class="context-team-detail-inline">
         <h3 class="text-xs font-semibold text-white">Detalhamento da equipe</h3>
-        <p class="text-[10px] text-gray-500">Clique em uma equipe para abrir o detalhamento abaixo da tabela.</p>
+        <p class="text-[10px] text-gray-500">Clique em uma equipe para abrir o detalhamento junto à equipe selecionada.</p>
       </div>
     </div>
   </section>
@@ -2409,6 +2410,10 @@ function limparDetalheContexto(message = 'Selecione uma equipe no ranking para v
   contextDetailRequestId++;
   contextSelectedTeam = null;
   const box = document.getElementById('context-team-detail');
+  const anchor = document.getElementById('context-team-detail-anchor');
+  const detailRow = document.getElementById('context-team-detail-row');
+  if (detailRow) detailRow.remove();
+  if (box && anchor) anchor.insertAdjacentElement('afterend', box);
   if (box) box.innerHTML = '<h3 class="text-xs font-semibold text-white">Detalhamento da equipe</h3><p class="text-[10px] text-gray-500">' + escapeHtml(message) + '</p>';
   document.querySelectorAll('#context-ranking-table tr.context-team-row-selected').forEach(row => row.classList.remove('context-team-row-selected'));
 }
@@ -2539,7 +2544,14 @@ async function carregarDetalheContexto(team) {
   });
   const box = document.getElementById('context-team-detail');
   const teamLabel = nomeEquipeContexto(team);
+  const detailRow = document.createElement('tr');
+  detailRow.id = 'context-team-detail-row';
+  detailRow.innerHTML = '<td colspan="5" class="p-0"></td>';
+  detailRow.firstElementChild.appendChild(box);
+  const selectedRow = document.querySelector('#context-ranking-table tr[data-context-team="' + CSS.escape(team) + '"]');
+  if (selectedRow) selectedRow.insertAdjacentElement('afterend', detailRow);
   box.innerHTML = '<h3 class="text-xs font-semibold text-white">Detalhamento — ' + escapeHtml(teamLabel) + '</h3><div class="scanner-loading"><p class="text-[10px] text-gray-300">Carregando contexto da equipe...</p><div class="scanner-loading-track"><div class="scanner-loading-bar"></div></div></div>';
+  requestAnimationFrame(() => detailRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
   try {
     const result = await requisicao('/context/defense/team/' + encodeURIComponent(team) + '?date=' + encodeURIComponent(p.date));
     if (requestId !== contextDetailRequestId || contextSelectedTeam !== team) return;
@@ -2571,14 +2583,10 @@ async function carregarDetalheContexto(team) {
       html += '</tbody></table></div></div>';
     });
     html += '</div><p class="text-[9px] text-gray-500">Total/jogo = soma da produção de todos os jogadores da posição por partida. Por aparição = média da estatística por participação individual com dado válido. A amostra pode variar por estatística; em Casa/Fora, os jogos são filtrados dentro da janela geral L5/L10.</p>';
-    document.querySelectorAll('#context-ranking-table tr.context-team-loading-row').forEach(row => row.remove());
     box.innerHTML = html;
-    requestAnimationFrame(() => box.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   } catch(error) {
     if (requestId !== contextDetailRequestId) return;
-    document.querySelectorAll('#context-ranking-table tr.context-team-loading-row').forEach(row => row.remove());
     box.innerHTML = '<h3 class="text-xs font-semibold text-white">Detalhamento — ' + escapeHtml(teamLabel) + '</h3><p class="text-[10px] text-red-400">Não foi possível carregar os dados desta equipe: ' + escapeHtml(error.message) + '</p>';
-    requestAnimationFrame(() => box.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 }
 
