@@ -50,6 +50,7 @@
   .scanner-mobile-player { min-width: 0; }
   .scanner-mobile-player-name { color: #f9fafb; font-size: 12px; font-weight: 800; line-height: 1.25; }
   .scanner-mobile-position { display: inline-flex; align-items: center; border: 1px solid rgba(16,185,129,.28); background: rgba(16,185,129,.09); color: #6ee7b7; border-radius: 5px; padding: 2px 5px; font-size: 8px; font-weight: 800; line-height: 1.2; white-space: nowrap; }
+  .scanner-mobile-market { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid rgba(52,211,153,.24); background: rgba(16,185,129,.07); color: #a7f3d0; border-radius: 5px; padding: 2px 6px; font-size: 8px; font-weight: 700; line-height: 1.25; white-space: normal; }
   .scanner-mobile-meta { color: #9ca3af; font-size: 9px; margin-top: 3px; }
   .scanner-mobile-secondary-item small { display: block; color: #6b7280; font-size: 8px; margin-top: 3px; line-height: 1.25; }
   .scanner-mobile-chevron { color: #6b7280; font-size: 12px; transition: transform .18s ease; }
@@ -59,9 +60,15 @@
   .scanner-mobile-stat-label { color: #6b7280; font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
   .scanner-mobile-stat-value { color: #f3f4f6; font-size: 13px; font-weight: 800; margin-top: 2px; }
   .scanner-mobile-stat.score .scanner-mobile-stat-value { color: #34d399; }
-  .scanner-mobile-secondary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
-  .scanner-mobile-secondary-item { color: #9ca3af; font-size: 9px; background: rgba(17, 24, 39, .45); border-radius: 7px; padding: 6px 7px; }
+  .scanner-mobile-secondary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 6px; }
+  .scanner-mobile-secondary-item { color: #9ca3af; font-size: 9px; background: rgba(17, 24, 39, .45); border-radius: 7px; padding: 6px 7px; min-width: 0; }
   .scanner-mobile-secondary-item strong { color: #d1d5db; font-size: 10px; }
+  .scanner-mobile-bottom-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, .85fr); gap: 6px; margin-top: 6px; }
+  .scanner-mobile-venue-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-top: 4px; }
+  .scanner-mobile-venue-cell { min-width: 0; padding: 4px 5px; border-radius: 5px; background: rgba(3,7,18,.42); }
+  .scanner-mobile-venue-cell small, .scanner-mobile-presence small { display: block; color: #6b7280; font-size: 8px; line-height: 1.2; }
+  .scanner-mobile-venue-cell strong { display: block; color: #e5e7eb; font-size: 11px; margin-top: 2px; }
+  .scanner-mobile-presence { display: flex; flex-direction: column; justify-content: center; }
   .scanner-mobile-details { border-top: 1px solid #1f2937; padding: 11px 12px 12px; background: rgba(17, 24, 39, .34); }
   .scanner-mobile-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .scanner-mobile-detail-item { background: rgba(3, 7, 18, .52); border: 1px solid #1f2937; border-radius: 7px; padding: 7px; min-width: 0; }
@@ -1432,12 +1439,18 @@ function renderizarResultados(){
     const minutesCvL10 = minutesStdL10 != null && minutesAverageL10 > 0
       ? minutesStdL10 / minutesAverageL10 * 100
       : null;
+    const venueProduction = p.venue_production || {};
+    const venueSample = venue => venueProduction[venue]?.last10 || {};
+    const homeSample = venueSample('home');
+    const awaySample = venueSample('away');
+    const venueAverageLabel = sample => sample.average == null ? '—' : numero(sample.average);
+    const venueGamesLabel = sample => participacoes(sample.games || 0) + 'j';
 
     html += '<details class="scanner-mobile-card">';
     html += '<summary>';
     html += '<div class="scanner-mobile-card-head">';
     html += '<div class="scanner-mobile-player">';
-    html += '<div class="flex items-center gap-2 flex-wrap"><div class="scanner-mobile-player-name">' + escapeHtml(p.player) + '</div><span class="scanner-mobile-position">' + escapeHtml(p.position || 'POS —') + '</span></div>';
+    html += '<div class="flex items-center gap-2 flex-wrap"><div class="scanner-mobile-player-name">' + escapeHtml(p.player) + '</div><span class="scanner-mobile-position">' + escapeHtml(p.position || 'POS —') + '</span><span class="scanner-mobile-market">' + escapeHtml(mercadoLabel) + '</span></div>';
     html += '<div class="scanner-mobile-meta">' + escapeHtml(p.team || '—') + ' vs ' + escapeHtml(p.opponent || '—') + '</div>';
     html += '<div class="mt-1">' + disponibilidadeResumo(p) + '</div>';
     html += '</div>';
@@ -1451,14 +1464,16 @@ function renderizarResultados(){
     html += '</div>';
 
     html += '<div class="scanner-mobile-secondary">';
-    html += '<div class="scanner-mobile-secondary-item">Minutos L5 <strong>' + numero(p.minutes_last5_avg, 1) + ' min</strong></div>';
-    html += '<div class="scanner-mobile-secondary-item">Minutos L10 <strong>' + (minutesAverageL10 == null ? '—' : numero(minutesAverageL10, 1) + ' min') + '</strong><small>Mediana ' + (minutesMedianL10 == null ? '—' : numero(minutesMedianL10, 1)) + ' · CV ' + (minutesCvL10 == null ? '—' : numero(minutesCvL10, 0) + '%') + '</small></div>';
+    html += '<div class="scanner-mobile-secondary-item">Minutos · L5 <strong>' + numero(p.minutes_last5_avg, 1) + ' min</strong> <span class="text-gray-600">|</span> L10 <strong>' + (minutesAverageL10 == null ? '—' : numero(minutesAverageL10, 1) + ' min') + '</strong><small>Mediana L10 ' + (minutesMedianL10 == null ? '—' : numero(minutesMedianL10, 1)) + ' · CV ' + (minutesCvL10 == null ? '—' : numero(minutesCvL10, 0) + '%') + '</small></div>';
     html += '</div>';
-    html += '<div class="scanner-mobile-secondary-item mt-1">Presença ' + celulaParticipacaoEquipe(p) + '</div>';
+    html += '<div class="scanner-mobile-bottom-grid">';
+    html += '<div class="scanner-mobile-secondary-item"><small>Médias · últimos 10 por local</small><div class="scanner-mobile-venue-values"><div class="scanner-mobile-venue-cell"><small>Casa · ' + venueGamesLabel(homeSample) + '</small><strong>' + venueAverageLabel(homeSample) + '</strong></div><div class="scanner-mobile-venue-cell"><small>Fora · ' + venueGamesLabel(awaySample) + '</small><strong>' + venueAverageLabel(awaySample) + '</strong></div></div></div>';
+    html += '<div class="scanner-mobile-secondary-item scanner-mobile-presence"><small>Presença da equipe</small><div class="flex items-center justify-between gap-1 mt-1"><span class="text-[8px] text-gray-500">L5</span><strong>' + participacaoEquipe(p.team_games_last5_played, p.team_games_last5_total, p.team_games_last5_pct) + '</strong></div><div class="flex items-center justify-between gap-1 mt-1"><span class="text-[8px] text-gray-500">L10</span><strong>' + participacaoEquipe(p.team_games_last10_played, p.team_games_last10_total, p.team_games_last10_pct) + '</strong></div></div>';
+    html += '</div>';
     html += '</summary>';
 
     html += '<div class="scanner-mobile-details">';
-    html += '<div class="text-[9px] text-emerald-300 font-bold uppercase tracking-wide mb-2">' + escapeHtml(mercadoLabel) + '</div>';
+    html += '<div class="text-[9px] text-emerald-300 font-bold uppercase tracking-wide mb-2">Contexto defensivo</div>';
     html += '<div class="scanner-mobile-detail-grid">';
     html += '<div class="scanner-mobile-detail-item"><div class="scanner-mobile-detail-label">L5 · jogos</div><div class="scanner-mobile-detail-value">' + participacoes(p.games_last5) + '/5</div></div>';
     html += '<div class="scanner-mobile-detail-item"><div class="scanner-mobile-detail-label">L10 · jogos</div><div class="scanner-mobile-detail-value">' + participacoes(p.games_last10) + '/10</div></div>';
@@ -1467,7 +1482,6 @@ function renderizarResultados(){
     html += '</div>';
 
     html += '<div class="scanner-mobile-context">';
-    html += '<div class="scanner-mobile-context-title">Contexto defensivo</div>';
     html += '<div class="scanner-mobile-context-row"><span>L5 · adversário vs liga</span><strong>' + numero(desvioDefensivoPct(proj5, league5), 1) + '%</strong></div>';
     html += '<div class="scanner-mobile-context-row"><span>L10 · adversário vs liga</span><strong>' + numero(desvioDefensivoPct(proj10, league10), 1) + '%</strong></div>';
     html += '</div>';
