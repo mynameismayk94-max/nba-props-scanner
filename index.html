@@ -111,6 +111,39 @@
   .context-team-row-selected td { background: rgba(16,185,129,.13) !important; border-top: 1px solid rgba(16,185,129,.45); border-bottom: 1px solid rgba(16,185,129,.45); }
   .context-team-row-selected td:first-child { box-shadow: inset 3px 0 #10b981; }
   .context-team-detail-inline { margin-top: 10px; padding-top: 10px; border-top: 1px solid #1f2937; }
+  .context-mobile-cards { display: none; }
+  .context-mobile-card { background: rgba(3, 7, 18, .72); border: 1px solid #1f2937; border-radius: 12px; overflow: hidden; }
+  .context-mobile-card.selected { border-color: rgba(16,185,129,.45); box-shadow: 0 0 0 1px rgba(16,185,129,.08); }
+  .context-mobile-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 12px; cursor: pointer; }
+  .context-mobile-team { min-width: 0; }
+  .context-mobile-rank { color: #6b7280; font-size: 9px; font-weight: 800; margin-right: 5px; }
+  .context-mobile-team-name { color: #f9fafb; font-size: 12px; font-weight: 800; }
+  .context-mobile-profile { display: inline-flex; align-items: center; margin-top: 3px; font-size: 8px; font-weight: 800; }
+  .context-mobile-profile.strong { color: #34d399; }
+  .context-mobile-profile.weak { color: #f87171; }
+  .context-mobile-profile.mid { color: #9ca3af; }
+  .context-mobile-chevron { color: #6b7280; font-size: 12px; transition: transform .18s ease; }
+  .context-mobile-card.selected .context-mobile-chevron { transform: rotate(180deg); color: #34d399; }
+  .context-mobile-core { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 0 12px 11px; }
+  .context-mobile-stat { background: rgba(17,24,39,.82); border: 1px solid #1f2937; border-radius: 8px; padding: 7px; min-width: 0; }
+  .context-mobile-stat-label { color: #6b7280; font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  .context-mobile-stat-value { color: #f3f4f6; font-size: 12px; font-weight: 800; margin-top: 2px; }
+  .context-mobile-stat-value.primary { color: #34d399; }
+  .context-mobile-detail { display: none; border-top: 1px solid #1f2937; padding: 10px 12px 12px; background: rgba(17,24,39,.34); }
+  .context-mobile-card.selected .context-mobile-detail { display: block; }
+  .context-mobile-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .context-mobile-detail-item { background: rgba(3,7,18,.52); border: 1px solid #1f2937; border-radius: 7px; padding: 7px; min-width: 0; }
+  .context-mobile-detail-label { color: #6b7280; font-size: 8px; font-weight: 700; text-transform: uppercase; }
+  .context-mobile-detail-value { color: #e5e7eb; font-size: 10px; font-weight: 700; margin-top: 2px; }
+  .context-mobile-detail-note { color: #6b7280; font-size: 8px; line-height: 1.35; margin-top: 8px; }
+  @media (max-width: 767px) {
+    .context-ranking-wrap { display: none; }
+    .context-mobile-cards { display: grid; gap: 8px; margin-top: 8px; }
+    .context-scroll-hint { justify-content: flex-start; }
+  }
+  @media (min-width: 768px) {
+    .context-mobile-cards { display: none; }
+  }
 
   .difference-value { font-size: 11px; font-weight: bold; }
   .difference-positive { color: #f87171; font-weight: 600; }
@@ -894,6 +927,7 @@
           </tbody>
         </table>
       </div>
+      <div id="context-ranking-mobile-cards" class="context-mobile-cards" aria-label="Ranking defensivo em cartões"></div>
       <div id="context-team-detail" class="context-team-detail-inline">
         <h3 class="text-xs font-semibold text-white">Detalhamento da equipe</h3>
         <p class="text-[10px] text-gray-500">Clique em uma equipe para abrir o detalhamento abaixo da tabela.</p>
@@ -2492,7 +2526,9 @@ async function carregarRankingContexto() {
   const p = contextoParams();
   const status = document.getElementById('context-status');
   const body = document.getElementById('context-ranking-table');
+  const mobileCards = document.getElementById('context-ranking-mobile-cards');
   body.innerHTML = '<tr><td colspan="6" class="text-gray-400">Consultando dados salvos...</td></tr>';
+  if (mobileCards) mobileCards.innerHTML = '<div class="text-[10px] text-gray-400 p-2">Consultando dados salvos...</div>';
   status.innerText = 'Lendo snapshot contextual do Neon...';
   try {
     const query = '/context/defense/rankings?date=' + encodeURIComponent(p.date) +
@@ -2502,24 +2538,63 @@ async function carregarRankingContexto() {
     if (requestId !== contextRankingRequestId) return;
     if(result.status === 'not_ready') {
       body.innerHTML = '<tr><td colspan="6" class="text-amber-300">Ainda não há dados para esta data. A base é atualizada automaticamente.</td></tr>';
+      if (mobileCards) mobileCards.innerHTML = '<div class="text-[10px] text-amber-300 p-2">Ainda não há dados para esta data. A base é atualizada automaticamente.</div>';
       document.getElementById('context-ranking-count').innerText = '0 equipes';
       status.innerText = result.message;
       return;
     }
-    body.innerHTML = (result.ranking || []).map(item => {
-      const label = item.rank <= Math.max(1, Math.round(result.ranking.length * .25))
+
+    const ranking = result.ranking || [];
+
+    body.innerHTML = ranking.map(item => {
+      const label = item.rank <= Math.max(1, Math.round(ranking.length * .25))
         ? '<span class="text-emerald-400">Mais forte</span>'
-        : item.rank > Math.round(result.ranking.length * .75)
+        : item.rank > Math.round(ranking.length * .75)
           ? '<span class="text-red-400">Mais vulnerável</span>'
           : '<span class="text-gray-400">Intermediária</span>';
       const sample = (item.games_analyzed || 0) + 'j / ' + (item.player_appearances || 0) + ' part.';
-      return '<tr data-context-team="' + escapeHtml(item.team) + '" class="cursor-pointer" onclick="carregarDetalheContexto(\'' + escapeHtml(item.team) + '\')">' +
+      return '<tr data-context-team="' + escapeHtml(item.team) + '" class="cursor-pointer">' +
         '<td>' + item.rank + '</td><td class="font-bold text-white">' + escapeHtml(nomeEquipeContexto(item.team)) + '</td>' +
         '<td>' + label + '</td>' +
         '<td class="font-bold text-white">' + numero(item.allowed_per_game, 1) + '</td>' +
         '<td>' + numero(item.allowed_per_player, 2) + '</td>' +
         '<td>' + sample + '</td></tr>';
     }).join('') || '<tr><td colspan="6" class="text-gray-400">Sem amostra válida para os filtros selecionados.</td></tr>';
+
+    if (mobileCards) {
+      mobileCards.innerHTML = ranking.map(item => {
+        const profileClass = item.rank <= Math.max(1, Math.round(ranking.length * .25))
+          ? 'strong'
+          : item.rank > Math.round(ranking.length * .75) ? 'weak' : 'mid';
+        const profileText = profileClass === 'strong' ? 'Mais forte' : profileClass === 'weak' ? 'Mais vulnerável' : 'Intermediária';
+        const sample = (item.games_analyzed || 0) + 'j / ' + (item.player_appearances || 0) + ' part.';
+        return '<div class="context-mobile-card" data-context-mobile-team="' + escapeHtml(item.team) + '">' +
+          '<div class="context-mobile-card-head" data-context-mobile-action="' + escapeHtml(item.team) + '">' +
+            '<div class="context-mobile-team">' +
+              '<div><span class="context-mobile-rank">#' + item.rank + '</span><span class="context-mobile-team-name">' + escapeHtml(nomeEquipeContexto(item.team)) + '</span></div>' +
+              '<div class="context-mobile-profile ' + profileClass + '">' + profileText + '</div>' +
+            '</div>' +
+            '<span class="context-mobile-chevron" aria-hidden="true">⌄</span>' +
+          '</div>' +
+          '<div class="context-mobile-core">' +
+            '<div class="context-mobile-stat"><div class="context-mobile-stat-label">Total/jogo</div><div class="context-mobile-stat-value primary">' + numero(item.allowed_per_game, 1) + '</div></div>' +
+            '<div class="context-mobile-stat"><div class="context-mobile-stat-label">Por aparição</div><div class="context-mobile-stat-value">' + numero(item.allowed_per_player, 2) + '</div></div>' +
+            '<div class="context-mobile-stat"><div class="context-mobile-stat-label">Amostra</div><div class="context-mobile-stat-value">' + sample + '</div></div>' +
+            '<div class="context-mobile-stat"><div class="context-mobile-stat-label">Posição</div><div class="context-mobile-stat-value">' + escapeHtml(result.position || p.position) + '</div></div>' +
+          '</div>' +
+          '<div class="context-mobile-detail">' +
+            '<div class="context-mobile-detail-grid">' +
+              '<div class="context-mobile-detail-item"><div class="context-mobile-detail-label">Estatística</div><div class="context-mobile-detail-value">' + escapeHtml(result.stat_label || p.stat) + '</div></div>' +
+              '<div class="context-mobile-detail-item"><div class="context-mobile-detail-label">Janela</div><div class="context-mobile-detail-value">' + escapeHtml(p.window) + '</div></div>' +
+              '<div class="context-mobile-detail-item"><div class="context-mobile-detail-label">Local</div><div class="context-mobile-detail-value">' + escapeHtml(p.venue === 'home' ? 'Em casa' : p.venue === 'away' ? 'Fora' : 'Todos') + '</div></div>' +
+              '<div class="context-mobile-detail-item"><div class="context-mobile-detail-label">Ranking</div><div class="context-mobile-detail-value">#' + item.rank + ' de ' + ranking.length + '</div></div>' +
+            '</div>' +
+            '<div class="context-mobile-detail-note">Toque no cartão para abrir o detalhamento completo da equipe abaixo do ranking.</div>' +
+          '</div>' +
+        '</div>';
+      }).join('') || '<div class="text-[10px] text-gray-400 p-2">Sem amostra válida para os filtros selecionados.</div>';
+    }
+
     document.getElementById('context-ranking-count').innerText = result.teams_available + ' equipes';
     atualizarIndicacaoDeslizeContexto();
     const venueLabel = p.venue === 'home' ? 'em casa' : p.venue === 'away' ? 'fora de casa' : 'todos os jogos';
@@ -2530,6 +2605,7 @@ async function carregarRankingContexto() {
       ' · ' + result.date + ' · ranking relativo entre equipes disponíveis; menor valor = menos produção cedida.';
   } catch(error) {
     body.innerHTML = '<tr><td colspan="6" class="text-red-400">Falha ao consultar ranking contextual.</td></tr>';
+    if (mobileCards) mobileCards.innerHTML = '<div class="text-[10px] text-red-400 p-2">Falha ao consultar ranking contextual.</div>';
     status.innerText = 'Erro: ' + error.message;
   }
 }
@@ -2612,6 +2688,37 @@ const contextRankingWrap = document.getElementById('context-ranking-wrap');
 if (contextRankingWrap) {
   contextRankingWrap.addEventListener('scroll', atualizarIndicacaoDeslizeContexto, { passive: true });
   window.addEventListener('resize', atualizarIndicacaoDeslizeContexto);
+}
+const contextMobileCards = document.getElementById('context-ranking-mobile-cards');
+const contextRankingTable = document.getElementById('context-ranking-table');
+
+function selecionarEquipeContextoPorClique(team, element) {
+  if (!team) return;
+  if (element && element.closest('#context-ranking-mobile-cards')) {
+    document.querySelectorAll('#context-ranking-mobile-cards .context-mobile-card.selected').forEach(card => {
+      if (card !== element) card.classList.remove('selected');
+    });
+    element.classList.toggle('selected');
+  }
+  carregarDetalheContexto(team);
+}
+
+if (contextRankingTable) {
+  contextRankingTable.addEventListener('click', (event) => {
+    const row = event.target.closest('tr[data-context-team]');
+    if (!row) return;
+    selecionarEquipeContextoPorClique(row.getAttribute('data-context-team'), null);
+  });
+}
+
+if (contextMobileCards) {
+  contextMobileCards.addEventListener('click', (event) => {
+    const trigger = event.target.closest('[data-context-mobile-action]');
+    if (!trigger) return;
+    const card = trigger.closest('[data-context-mobile-team]');
+    if (!card) return;
+    selecionarEquipeContextoPorClique(card.getAttribute('data-context-mobile-team'), card);
+  });
 }
 
 
