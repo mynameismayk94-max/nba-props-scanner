@@ -2962,7 +2962,8 @@ def find_player_in_summary_for_diagnostic(
 def get_game_team_player_status(
     game_id: str,
     team_abbr: str,
-    player_id: str
+    player_id: str,
+    cache_day: Optional[str] = None
 ):
     """
     Consulta o roster específico da partida. A API Core da ESPN retorna
@@ -5689,6 +5690,15 @@ def collect_results(
     # Só consulta os boxscores dos jogos que realmente aparecem nos snapshots
     # pendentes desta data/mercado. Isso reduz chamadas desnecessárias e a
     # pressão de memória/CPU no serviço de staging.
+    audit_pending_game_ids = {
+        completed_games.get(
+            ((snapshot[3] or "").upper(), (snapshot[4] or "").upper())
+        )
+        for snapshot in snapshots
+        if snapshot[0] == "audit"
+    }
+    audit_pending_game_ids.discard(None)
+
     pending_game_ids = {
         completed_games.get(
             ((snapshot[3] or "").upper(), (snapshot[4] or "").upper())
@@ -5700,10 +5710,14 @@ def collect_results(
     summary_cache = {}
 
     def fetch_summary(game_id):
-        return (
-            game_id,
-            get_game_summary(game_id)
+        # Auditoria precisa consultar um boxscore fresco a cada execução diária;
+        # o cache permanente do Scanner não pode esconder uma atualização tardia.
+        summary = (
+            request_json(SUMMARY_URL, {"event": game_id})
+            if game_id in audit_pending_game_ids
+            else get_game_summary(game_id)
         )
+        return game_id, summary
 
     with ThreadPoolExecutor(
         max_workers=2
@@ -5802,7 +5816,8 @@ def collect_results(
                 roster_status = get_game_team_player_status(
                     game_id,
                     team,
-                    player_id
+                    player_id,
+                    attempt_date.isoformat()
                 )
             except Exception as error:
                 logger.warning(
