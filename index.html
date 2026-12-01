@@ -2544,6 +2544,8 @@ async function carregarDetalheContexto(team) {
   });
   const box = document.getElementById('context-team-detail');
   const teamLabel = nomeEquipeContexto(team);
+  const previousDetailRow = document.getElementById('context-team-detail-row');
+  if (previousDetailRow) previousDetailRow.remove();
   const detailRow = document.createElement('tr');
   detailRow.id = 'context-team-detail-row';
   detailRow.innerHTML = '<td colspan="5" class="p-0"></td>';
