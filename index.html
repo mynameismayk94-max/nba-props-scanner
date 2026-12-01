@@ -39,6 +39,46 @@
   ::-webkit-scrollbar-track { background: #090d16; }
   ::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
 
+  /* Experiência mobile: cards interativos sem rolagem horizontal */
+  .scanner-mobile-cards { display: none; }
+  .scanner-mobile-card { background: rgba(3, 7, 18, 0.72); border: 1px solid #1f2937; border-radius: 12px; overflow: hidden; }
+  .scanner-mobile-card[open] { border-color: rgba(16, 185, 129, .45); box-shadow: 0 0 0 1px rgba(16, 185, 129, .08); }
+  .scanner-mobile-card > summary { list-style: none; cursor: pointer; padding: 12px; }
+  .scanner-mobile-card > summary::-webkit-details-marker { display: none; }
+  .scanner-mobile-card > summary:focus-visible { outline: 2px solid rgba(16, 185, 129, .65); outline-offset: -2px; }
+  .scanner-mobile-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .scanner-mobile-player { min-width: 0; }
+  .scanner-mobile-player-name { color: #f9fafb; font-size: 12px; font-weight: 800; line-height: 1.25; }
+  .scanner-mobile-meta { color: #9ca3af; font-size: 9px; margin-top: 3px; }
+  .scanner-mobile-chevron { color: #6b7280; font-size: 12px; transition: transform .18s ease; }
+  .scanner-mobile-card[open] .scanner-mobile-chevron { transform: rotate(180deg); color: #34d399; }
+  .scanner-mobile-core { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+  .scanner-mobile-stat { background: rgba(17, 24, 39, .82); border: 1px solid #1f2937; border-radius: 8px; padding: 7px 5px; text-align: center; min-width: 0; }
+  .scanner-mobile-stat-label { color: #6b7280; font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  .scanner-mobile-stat-value { color: #f3f4f6; font-size: 13px; font-weight: 800; margin-top: 2px; }
+  .scanner-mobile-stat.score .scanner-mobile-stat-value { color: #34d399; }
+  .scanner-mobile-secondary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+  .scanner-mobile-secondary-item { color: #9ca3af; font-size: 9px; background: rgba(17, 24, 39, .45); border-radius: 7px; padding: 6px 7px; }
+  .scanner-mobile-secondary-item strong { color: #d1d5db; font-size: 10px; }
+  .scanner-mobile-details { border-top: 1px solid #1f2937; padding: 11px 12px 12px; background: rgba(17, 24, 39, .34); }
+  .scanner-mobile-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .scanner-mobile-detail-item { background: rgba(3, 7, 18, .52); border: 1px solid #1f2937; border-radius: 7px; padding: 7px; min-width: 0; }
+  .scanner-mobile-detail-label { color: #6b7280; font-size: 8px; text-transform: uppercase; font-weight: 700; }
+  .scanner-mobile-detail-value { color: #e5e7eb; font-size: 10px; font-weight: 700; margin-top: 2px; }
+  .scanner-mobile-context { margin-top: 8px; padding: 8px; border-radius: 8px; border: 1px solid #1f2937; background: rgba(3, 7, 18, .48); }
+  .scanner-mobile-context-title { color: #9ca3af; font-size: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+  .scanner-mobile-context-row { display: flex; justify-content: space-between; gap: 8px; margin-top: 5px; color: #d1d5db; font-size: 9px; }
+  .scanner-mobile-action { width: 100%; margin-top: 9px; min-height: 36px; background: #059669; color: white; border: 1px solid rgba(52, 211, 153, .35); }
+  .scanner-mobile-action:hover { background: #047857; }
+  @media (max-width: 767px) {
+    .scanner-desktop-results { display: none; }
+    .scanner-mobile-cards { display: grid; gap: 8px; margin-top: 8px; }
+    .scanner-results-hint { display: none !important; }
+  }
+  @media (min-width: 768px) {
+    .scanner-desktop-results { display: block; }
+  }
+
   /* Correção rígida para tabelas não desenquadrarem */
   .tablewrap { width: 100%; overflow-x: auto; margin-top: 10px; border-radius: 8px; border: 1px solid #1f2937; -webkit-overflow-scrolling: touch; }
   table { width: 100%; border-collapse: collapse; font-size: 11px; white-space: nowrap; }
@@ -1317,7 +1357,7 @@ function renderizarResultados(){
   if(!box) return;
   const filtrados = filtrarCandidatos();
 
-  let html = '<div class="flex items-center justify-between gap-2 my-2 p-1.5 bg-gray-900 border border-gray-800 rounded text-[10px]">';
+  let html = '<div class="scanner-results-hint flex items-center justify-between gap-2 my-2 p-1.5 bg-gray-900 border border-gray-800 rounded text-[10px]">';
   html += '<div class="font-bold text-white">' + filtrados.length + ' de ' + candidatosAtuais.length + ' exibidos</div>';
   html += '<div class="text-gray-400">Deslize ➔</div></div>';
 
@@ -1327,6 +1367,12 @@ function renderizarResultados(){
     return;
   }
 
+  const mercadoLabel = (typeof resultadoAtual !== 'undefined' && resultadoAtual?.market_label)
+    ? resultadoAtual.market_label
+    : mercadoAtual;
+
+  /* Desktop: preserva a tabela atual. */
+  html += '<div class="scanner-desktop-results">';
   html += '<div class="tablewrap"><table>';
   html += '<tr><th>Jogador</th><th>Eq</th><th>Pos</th><th>Adv</th><th>L5</th><th>L10</th><th>Min</th><th>Presença</th><th>Score</th><th>Total cedido à posição</th><th>Defesa vs liga</th><th>Ação</th></tr>';
 
@@ -1350,7 +1396,62 @@ function renderizarResultados(){
     html += '</tr>';
   });
 
-  html += '</table></div>';
+  html += '</table></div></div>';
+
+  /* Mobile: mesma informação essencial, reorganizada em cards expansíveis. */
+  html += '<div class="scanner-mobile-cards">';
+  filtrados.forEach(p => {
+    const idx = candidatosAtuais.indexOf(p);
+    const proj5 = p.opponent_position_allowed_l5_avg;
+    const proj10 = p.opponent_position_allowed_l10_avg;
+    const league5 = p.league_position_allowed_l5_avg;
+    const league10 = p.league_position_allowed_l10_avg;
+    const status5 = classificarContextoDefensivo(proj5, league5);
+    const status10 = classificarContextoDefensivo(proj10, league10);
+
+    html += '<details class="scanner-mobile-card">';
+    html += '<summary>';
+    html += '<div class="scanner-mobile-card-head">';
+    html += '<div class="scanner-mobile-player">';
+    html += '<div class="scanner-mobile-player-name">' + escapeHtml(p.player) + '</div>';
+    html += '<div class="scanner-mobile-meta">' + escapeHtml(p.team || '—') + ' · ' + escapeHtml(p.position || '—') + ' · vs ' + escapeHtml(p.opponent || '—') + '</div>';
+    html += '<div class="mt-1">' + disponibilidadeResumo(p) + '</div>';
+    html += '</div>';
+    html += '<div class="scanner-mobile-chevron" aria-hidden="true">▼</div>';
+    html += '</div>';
+
+    html += '<div class="scanner-mobile-core">';
+    html += '<div class="scanner-mobile-stat"><div class="scanner-mobile-stat-label">L5</div><div class="scanner-mobile-stat-value">' + numero(p.last5_avg) + '</div></div>';
+    html += '<div class="scanner-mobile-stat"><div class="scanner-mobile-stat-label">L10</div><div class="scanner-mobile-stat-value">' + numero(p.last10_avg) + '</div></div>';
+    html += '<div class="scanner-mobile-stat score"><div class="scanner-mobile-stat-label">Score</div><div class="scanner-mobile-stat-value">' + numero(p.triage_score) + '</div></div>';
+    html += '</div>';
+
+    html += '<div class="scanner-mobile-secondary">';
+    html += '<div class="scanner-mobile-secondary-item">Minutos L5 <strong>' + numero(p.minutes_last5_avg, 1) + '</strong></div>';
+    html += '<div class="scanner-mobile-secondary-item">Presença ' + celulaParticipacaoEquipe(p) + '</div>';
+    html += '</div>';
+    html += '</summary>';
+
+    html += '<div class="scanner-mobile-details">';
+    html += '<div class="text-[9px] text-emerald-300 font-bold uppercase tracking-wide mb-2">' + escapeHtml(mercadoLabel) + '</div>';
+    html += '<div class="scanner-mobile-detail-grid">';
+    html += '<div class="scanner-mobile-detail-item"><div class="scanner-mobile-detail-label">L5 · jogos</div><div class="scanner-mobile-detail-value">' + participacoes(p.games_last5) + '/5</div></div>';
+    html += '<div class="scanner-mobile-detail-item"><div class="scanner-mobile-detail-label">L10 · jogos</div><div class="scanner-mobile-detail-value">' + participacoes(p.games_last10) + '/10</div></div>';
+    html += '<div class="scanner-mobile-detail-item"><div class="scanner-mobile-detail-label">Defesa L5</div><div class="scanner-mobile-detail-value">' + numero(proj5) + ' · ' + escapeHtml(status5 || '—') + '</div></div>';
+    html += '<div class="scanner-mobile-detail-item"><div class="scanner-mobile-detail-label">Defesa L10</div><div class="scanner-mobile-detail-value">' + numero(proj10) + ' · ' + escapeHtml(status10 || '—') + '</div></div>';
+    html += '</div>';
+
+    html += '<div class="scanner-mobile-context">';
+    html += '<div class="scanner-mobile-context-title">Contexto defensivo</div>';
+    html += '<div class="scanner-mobile-context-row"><span>L5 · adversário vs liga</span><strong>' + numero(desvioDefensivoPct(proj5, league5), 1) + '%</strong></div>';
+    html += '<div class="scanner-mobile-context-row"><span>L10 · adversário vs liga</span><strong>' + numero(desvioDefensivoPct(proj10, league10), 1) + '%</strong></div>';
+    html += '</div>';
+
+    html += '<button type="button" class="scanner-mobile-action" onclick="event.stopPropagation(); abrirAnalise(' + idx + ')">Analisar jogador</button>';
+    html += '</div></details>';
+  });
+  html += '</div>';
+
   box.innerHTML = html;
 }
 
