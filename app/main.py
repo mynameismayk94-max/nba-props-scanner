@@ -5496,10 +5496,7 @@ def collect_results(
     market: str = Query(
         default="assists"
     ),
-    audit_player_id: Optional[str] = Query(
-        default=None,
-        description="Restringe a coleta exclusivamente à auditoria independente deste jogador."
-    )
+    audit_player_id: Optional[str] = None
 ):
 
     if market not in MARKETS:
