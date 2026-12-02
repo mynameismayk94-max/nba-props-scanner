@@ -680,7 +680,7 @@
         <div class="audit-kpi-value text-teal-300" id="kpi-l10-relative">--%</div>
       </div>
       <div class="audit-kpi-card">
-        <span class="audit-kpi-label">Superestimações</span>
+        <span class="audit-kpi-label">Superestimações L5</span>
         <strong id="kpi-overestimation" class="audit-kpi-value text-orange-300">—</strong>
       </div>
     </div>
@@ -716,6 +716,10 @@
         <div class="audit-kpi-card">
           <span class="audit-kpi-label">MedAE L10</span>
           <strong id="kpi-l10-medae" class="audit-kpi-value text-cyan-300">—</strong>
+        </div>
+        <div class="audit-kpi-card">
+          <span class="audit-kpi-label">Superestimações L10</span>
+          <strong id="kpi-l10-overestimation" class="audit-kpi-value text-orange-300">—</strong>
         </div>
         <div class="audit-kpi-card">
           <span class="audit-kpi-label">Spearman</span>
@@ -2271,10 +2275,9 @@ async function fetchHistoryValidation() {
     document.getElementById('kpi-l10-medae').innerText = summary.l10_medae == null ? '—' : numero(summary.l10_medae, 2);
     document.getElementById('kpi-spearman').innerText = summary.score_actual_spearman == null ? '—' : numero(summary.score_actual_spearman, 4);
     document.getElementById('kpi-overestimation').innerText =
-      summary.l5_overestimation_pct == null && summary.l10_overestimation_pct == null
-        ? '—'
-        : 'L5 ' + (summary.l5_overestimation_pct == null ? '—' : numero(summary.l5_overestimation_pct, 1) + '%') +
-          ' · L10 ' + (summary.l10_overestimation_pct == null ? '—' : numero(summary.l10_overestimation_pct, 1) + '%');
+      summary.l5_overestimation_pct == null ? '—' : numero(summary.l5_overestimation_pct, 1) + '%';
+    document.getElementById('kpi-l10-overestimation').innerText =
+      summary.l10_overestimation_pct == null ? '—' : numero(summary.l10_overestimation_pct, 1) + '%';
 
     const tableBody = document.getElementById('score-bands-table');
     tableBody.innerHTML = res.score_bands.map(b => `
