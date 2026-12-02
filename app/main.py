@@ -3,6 +3,9 @@ import time
 import re
 import os
 import secrets
+import smtplib
+import ssl
+from email.message import EmailMessage
 import threading
 from collections import deque
 from time import monotonic
@@ -24,7 +27,7 @@ from fastapi.security import APIKeyHeader
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.auth import AuthError, InvalidCredentials, authenticate_user, create_session, initialize_auth_tables, resolve_session, revoke_session
+from app.auth import (AuthError, InvalidCredentials, EmailAlreadyRegistered, authenticate_user, create_session, create_user, create_email_token, consume_email_token, mark_email_verified, update_user_password, initialize_auth_tables, resolve_session, revoke_session)
 
 from app.teammate_context import (
     build_candidate_teammate_context,
@@ -69,7 +72,7 @@ def _is_admin_request(request) -> bool:
 @app.middleware("http")
 async def rate_limit_requests(request, call_next):
     # Autenticação recebe limite próprio para reduzir tentativas automatizadas.
-    if request.url.path in {"/auth/login", "/auth/register"}:
+    if request.url.path in {"/auth/login", "/auth/register", "/auth/password-reset/request", "/auth/password-reset/confirm"}:
         now = monotonic()
         window = 60
         key = "auth:" + _rate_limit_key(request)
@@ -723,6 +726,53 @@ class AuthCredentials(BaseModel):
     password: str = Field(min_length=12, max_length=128)
 
 
+class AuthEmail(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+
+class AuthToken(BaseModel):
+    token: str = Field(min_length=20, max_length=256)
+
+
+class AuthPasswordReset(BaseModel):
+    token: str = Field(min_length=20, max_length=256)
+    password: str = Field(min_length=12, max_length=128)
+
+
+def _send_customer_email(recipient: str, subject: str, body: str):
+    host = os.getenv("SMTP_HOST")
+    username = os.getenv("SMTP_USERNAME")
+    password = os.getenv("SMTP_PASSWORD")
+    sender = os.getenv("SMTP_FROM")
+    if not all((host, username, password, sender)):
+        raise RuntimeError("Serviço de e-mail não configurado.")
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = sender
+    message["To"] = recipient
+    message.set_content(body)
+    port = int(os.getenv("SMTP_PORT", "587"))
+    timeout = 10
+    if os.getenv("SMTP_USE_SSL", "false").lower() == "true":
+        with smtplib.SMTP_SSL(host, port, timeout=timeout, context=ssl.create_default_context()) as server:
+            server.login(username, password)
+            server.send_message(message)
+    else:
+        with smtplib.SMTP(host, port, timeout=timeout) as server:
+            server.ehlo()
+            if os.getenv("SMTP_STARTTLS", "true").lower() == "true":
+                server.starttls(context=ssl.create_default_context())
+                server.ehlo()
+            server.login(username, password)
+            server.send_message(message)
+
+
+def _customer_action_url(parameter: str, token: str) -> str:
+    base = os.getenv("APP_BASE_URL", "https://nba-props-scanner-staging.onrender.com").rstrip("/")
+    from urllib.parse import urlencode
+    return base + "/?" + urlencode({parameter: token})
+
+
 def _auth_cookie_settings():
     return {
         "httponly": True,
@@ -797,11 +847,91 @@ def customer_logout(request: Request, response: Response):
 
 
 @app.post("/auth/register")
-def customer_registration():
-    raise HTTPException(
-        status_code=403,
-        detail="Cadastro ainda não disponível. A abertura ocorrerá após a validação do fluxo de verificação.",
-    )
+def customer_registration(payload: AuthCredentials, request: Request):
+    _validate_auth_origin(request)
+    if os.getenv("CUSTOMER_REGISTRATION_ENABLED", "false").lower() != "true":
+        raise HTTPException(status_code=403, detail="Cadastro ainda não está aberto.")
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Cadastro temporariamente indisponível.")
+    try:
+        with get_database_connection() as connection:
+            user_id = create_user(connection, payload.email, payload.password)
+            token = create_email_token(connection, user_id, "verify_email", 24)
+        link = _customer_action_url("verify", token)
+        _send_customer_email(
+            payload.email.strip(),
+            "Confirme seu acesso ao NBA Props Analytics",
+            "Olá! Confirme seu e-mail para ativar sua conta no NBA Props Analytics. "
+            "O link expira em 24 horas: " + link,
+        )
+        return {"status": "pending_verification", "message": "Se o cadastro puder ser concluído, enviaremos um link de confirmação."}
+    except EmailAlreadyRegistered:
+        return {"status": "pending_verification", "message": "Se o cadastro puder ser concluído, enviaremos um link de confirmação."}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except Exception:
+        logger.exception("Falha ao registrar cliente ou enviar confirmação.")
+        raise HTTPException(status_code=503, detail="Não foi possível concluir o cadastro agora.") from None
+
+
+@app.post("/auth/verify-email")
+def customer_verify_email(payload: AuthToken, request: Request):
+    _validate_auth_origin(request)
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Verificação indisponível.")
+    with get_database_connection() as connection:
+        user_id = consume_email_token(connection, payload.token, "verify_email")
+        if not user_id:
+            raise HTTPException(status_code=400, detail="Link inválido ou expirado.")
+        mark_email_verified(connection, user_id)
+    return {"status": "verified", "message": "E-mail confirmado. Você já pode entrar."}
+
+
+@app.post("/auth/password-reset/request")
+def customer_password_reset_request(payload: AuthEmail, request: Request):
+    _validate_auth_origin(request)
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Recuperação temporariamente indisponível.")
+    generic = {"status": "ok", "message": "Se o e-mail estiver cadastrado, enviaremos as instruções."}
+    try:
+        with get_database_connection() as connection:
+            from app.auth import normalize_email
+            email = normalize_email(payload.email)
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT id, is_active, email_verified_at FROM app_users WHERE email = %s", (email,))
+                row = cursor.fetchone()
+            if row and row[1] and row[2]:
+                token = create_email_token(connection, int(row[0]), "reset_password", 1)
+            else:
+                token = None
+        if token:
+            link = _customer_action_url("reset", token)
+            _send_customer_email(email, "Recuperação de senha — NBA Props Analytics",
+                "Recebemos uma solicitação para redefinir sua senha. O link expira em 1 hora: " + link +
+                "\nSe você não solicitou, ignore esta mensagem.")
+        return generic
+    except ValueError:
+        return generic
+    except Exception:
+        logger.exception("Falha ao processar solicitação de recuperação de senha.")
+        raise HTTPException(status_code=503, detail="Não foi possível processar a solicitação agora.") from None
+
+
+@app.post("/auth/password-reset/confirm")
+def customer_password_reset_confirm(payload: AuthPasswordReset, request: Request):
+    _validate_auth_origin(request)
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Recuperação temporariamente indisponível.")
+    try:
+        with get_database_connection() as connection:
+            user_id = consume_email_token(connection, payload.token, "reset_password")
+            if not user_id:
+                raise HTTPException(status_code=400, detail="Link inválido ou expirado.")
+            update_user_password(connection, user_id, payload.password)
+        return {"status": "ok", "message": "Senha atualizada. Entre novamente com a nova senha."}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
 
 
 HEADERS = {
