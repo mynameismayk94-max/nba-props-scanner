@@ -98,6 +98,25 @@ def initialize_auth_tables(connection) -> None:
             ON app_user_sessions (user_id, expires_at)
             """
         )
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS app_user_tokens (
+                id BIGSERIAL PRIMARY KEY,
+                user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+                token_hash TEXT NOT NULL UNIQUE,
+                purpose TEXT NOT NULL CHECK (purpose IN ('verify_email', 'reset_password')),
+                expires_at TIMESTAMPTZ NOT NULL,
+                consumed_at TIMESTAMPTZ,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """
+        )
+        cursor.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_app_user_tokens_user_purpose
+            ON app_user_tokens (user_id, purpose, expires_at)
+            """
+        )
 
 
 def create_user(connection, email: str, password: str) -> int:
@@ -191,4 +210,83 @@ def revoke_session(connection, token: str) -> None:
             WHERE token_hash = %s AND revoked_at IS NULL
             """,
             (token_hash,),
+        )
+
+
+def create_email_token(connection, user_id: int, purpose: str, lifetime_hours: int = 24) -> str:
+    if purpose not in {"verify_email", "reset_password"}:
+        raise ValueError("Finalidade de token inválida.")
+    if lifetime_hours < 1 or lifetime_hours > 48:
+        raise ValueError("Validade de token fora do limite permitido.")
+    token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            UPDATE app_user_tokens
+            SET consumed_at = NOW()
+            WHERE user_id = %s AND purpose = %s AND consumed_at IS NULL
+            """,
+            (user_id, purpose),
+        )
+        cursor.execute(
+            """
+            INSERT INTO app_user_tokens (user_id, token_hash, purpose, expires_at)
+            VALUES (%s, %s, %s, NOW() + (%s * INTERVAL '1 hour'))
+            """,
+            (user_id, token_hash, purpose, lifetime_hours),
+        )
+    return token
+
+
+def consume_email_token(connection, token: str, purpose: str) -> Optional[int]:
+    if not token or len(token) > 256 or purpose not in {"verify_email", "reset_password"}:
+        return None
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            UPDATE app_user_tokens
+            SET consumed_at = NOW()
+            WHERE token_hash = %s AND purpose = %s
+              AND consumed_at IS NULL AND expires_at > NOW()
+            RETURNING user_id
+            """,
+            (token_hash, purpose),
+        )
+        row = cursor.fetchone()
+    return int(row[0]) if row else None
+
+
+def mark_email_verified(connection, user_id: int) -> None:
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            UPDATE app_users
+            SET email_verified_at = COALESCE(email_verified_at, NOW()),
+                updated_at = NOW()
+            WHERE id = %s AND is_active = TRUE
+            """,
+            (user_id,),
+        )
+
+
+def update_user_password(connection, user_id: int, password: str) -> None:
+    encoded = hash_password(password)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            UPDATE app_users
+            SET password_hash = %s, updated_at = NOW()
+            WHERE id = %s AND is_active = TRUE
+            """,
+            (encoded, user_id),
+        )
+        cursor.execute(
+            """
+            UPDATE app_user_sessions
+            SET revoked_at = NOW()
+            WHERE user_id = %s AND revoked_at IS NULL
+            """,
+            (user_id,),
         )
