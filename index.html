@@ -418,6 +418,23 @@
   .audit-major-section {
     margin-top: 12px;
   }
+  .audit-disclosure { display: block; min-width: 0; }
+  .audit-disclosure > summary {
+    cursor: pointer; list-style: none; color: #d1d5db; font-size: 11px;
+    font-weight: 700; line-height: 1.35; padding: 2px 0;
+  }
+  .audit-disclosure > summary::-webkit-details-marker { display: none; }
+  .audit-disclosure > summary::after {
+    content: '+'; float: right; color: #34d399; font-size: 15px;
+    line-height: 1; margin-left: 8px;
+  }
+  .audit-disclosure[open] > summary::after { content: '−'; }
+  .audit-disclosure > summary:focus-visible {
+    outline: 2px solid rgba(16,185,129,.65); outline-offset: 3px; border-radius: 3px;
+  }
+  @media (min-width: 768px) {
+    .audit-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
 
   /* Diagnóstico de auditoria: nunca deixar JSON/IDs longos estourarem o viewport. */
   #collection-status { min-width: 0; max-width: 100%; overflow: hidden; }
@@ -596,38 +613,38 @@
       </div>
     </div>
 
-    <div class="glass-panel p-3 space-y-2">
-      <div class="flex items-center justify-between gap-2 flex-wrap">
-        <div>
-          <h3 class="text-xs font-semibold text-white">Diagnóstico da captura</h3>
-          <p class="text-[9px] text-gray-500 mt-0.5">Consulta somente registros do banco. Não aciona ESPN, coleta ou Scanner.</p>
+    <details class="glass-panel p-3 audit-disclosure">
+      <summary>Diagnóstico técnico da captura · consulta somente leitura</summary>
+      <div class="pt-3 space-y-2">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <p class="text-[9px] text-gray-500">Consulta somente registros já persistidos. Não aciona ESPN, coleta ou Scanner.</p>
+          <button id="audit-snapshot-diagnostics-btn" type="button" onclick="consultarDiagnosticoSnapshots()" class="secondary whitespace-nowrap text-[10px] h-8 px-3">Consultar diagnóstico</button>
         </div>
-        <button id="audit-snapshot-diagnostics-btn" type="button" onclick="consultarDiagnosticoSnapshots()" class="secondary whitespace-nowrap text-[10px] h-8 px-3">Consultar diagnóstico</button>
+        <div id="audit-snapshot-diagnostics-output" class="text-[10px] text-gray-400">Clique para conferir snapshots, resultados e pendências da data selecionada.</div>
       </div>
-      <div id="audit-snapshot-diagnostics-output" class="text-[10px] text-gray-400">Clique para conferir snapshots, resultados e pendências da data selecionada.</div>
-    </div>
+    </details>
 
     <div class="glass-panel p-3 space-y-2">
       <div class="flex items-center justify-between gap-2">
-        <h3 class="text-xs font-semibold text-white">Conferência da amostra</h3>
-        <span class="text-[9px] text-gray-500">Mercado e período selecionados</span>
+        <h3 class="text-xs font-semibold text-white">Apuração dos registros</h3>
+        <span class="text-[9px] text-gray-500">Snapshots: <strong id="audit-total-count" class="text-gray-200">—</strong></span>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <div class="rounded-lg bg-gray-900 border border-gray-800 p-2">
-          <span class="block text-[9px] text-gray-400">Snapshots capturados</span>
-          <strong id="audit-total-count" class="block text-lg text-white">—</strong>
-        </div>
-        <div class="rounded-lg bg-gray-900 border border-gray-800 p-2">
-          <span class="block text-[9px] text-gray-400">Com resultado real</span>
+          <span class="block text-[9px] text-gray-400">Resultados reais</span>
           <strong id="audit-completed-count" class="block text-lg text-emerald-400">—</strong>
         </div>
         <div class="rounded-lg bg-gray-900 border border-gray-800 p-2">
-          <span class="block text-[9px] text-gray-400">Sem resultado (DNP)</span>
+          <span class="block text-[9px] text-gray-400">DNP confirmados</span>
           <strong id="audit-noresult-count" class="block text-lg text-amber-300">—</strong>
         </div>
         <div class="rounded-lg bg-gray-900 border border-gray-800 p-2">
-          <span class="block text-[9px] text-gray-400">Aguardando apuração</span>
+          <span class="block text-[9px] text-gray-400">Pendentes</span>
           <strong id="audit-pending-count" class="block text-lg text-gray-200">—</strong>
+        </div>
+        <div class="rounded-lg bg-gray-900 border border-gray-800 p-2">
+          <span class="block text-[9px] text-gray-400">Apuração concluída</span>
+          <strong id="kpi-completion" class="block text-lg text-white">—%</strong>
         </div>
       </div>
       <p id="audit-sample-explanation" class="text-[9px] text-gray-500">Aguardando os dados do mercado selecionado.</p>
@@ -640,23 +657,19 @@
       <div class="text-[10px] text-gray-400">Resultados reais: <span id="hist-sample-count" class="font-bold text-white">—</span></div>
     </div>
 
-    <!-- KPIs de precisão e cobertura -->
+    <!-- Indicadores principais: valores e cálculos continuam vindo da API atual -->
     <div class="audit-kpi-grid">
       <div class="audit-kpi-card">
-        <span class="audit-kpi-label">Erro L5 (MAE)</span>
+        <span class="audit-kpi-label">Erro médio absoluto · L5</span>
         <div class="audit-kpi-value text-emerald-400" id="kpi-l5-mae">--</div>
       </div>
       <div class="audit-kpi-card">
-        <span class="audit-kpi-label">Erro L10 (MAE)</span>
+        <span class="audit-kpi-label">Erro médio absoluto · L10</span>
         <div class="audit-kpi-value text-teal-400" id="kpi-l10-mae">--</div>
       </div>
       <div class="audit-kpi-card">
-        <span class="audit-kpi-label">Pearson</span>
+        <span class="audit-kpi-label">Correlação de Pearson</span>
         <div class="audit-kpi-value text-indigo-400" id="kpi-pearson">--</div>
-      </div>
-      <div class="audit-kpi-card">
-        <span class="audit-kpi-label">Apuração concluída</span>
-        <div class="audit-kpi-value text-gray-200" id="kpi-completion">--%</div>
       </div>
       <div class="audit-kpi-card">
         <span class="audit-kpi-label">Erro relativo L5</span>
@@ -668,9 +681,11 @@
       </div>
     </div>
 
-    <div class="glass-panel p-3 space-y-2 audit-major-section">
+    <details class="glass-panel p-3 audit-major-section audit-disclosure">
+      <summary>Diagnóstico complementar do erro · MBE, RMSE, MedAE e Spearman</summary>
+      <div class="pt-3 space-y-2">
       <div class="flex items-center justify-between gap-2">
-        <h3 class="text-xs font-semibold text-white">Diagnóstico do erro</h3>
+        <h3 class="text-xs font-semibold text-white">Indicadores complementares</h3>
         <span class="text-[9px] text-gray-500">Mesmo conjunto de resultados concluídos</span>
       </div>
       <div class="audit-kpi-grid">
@@ -708,13 +723,15 @@
         </div>
       </div>
       <p id="audit-error-diagnostic-note" class="audit-kpi-note text-[9px] text-gray-500">MBE = previsão − resultado: positivo indica tendência de superestimação e negativo de subestimação. Superestimações = percentual de previsões acima do resultado real. RMSE penaliza mais os erros grandes; MedAE representa o erro absoluto mediano. Spearman mede a associação monotônica entre a ordem do Score e a ordem do resultado.</p>
-    </div>
+      </div>
+    </details>
 
     <p id="audit-metric-sample-note" class="audit-kpi-note text-[9px] text-gray-500 px-1">MAE mede o erro médio absoluto em unidades da estatística; menor é melhor. Erro relativo = MAE dividido pela média prevista. Pearson mede a associação linear entre Score e resultado real (de -1 a +1), não uma taxa de acerto.</p>
 
     <!-- Distribuição descritiva por quintis de Score -->
-    <div class="glass-panel p-3 space-y-2 audit-major-section">
-      <h3 class="text-xs font-semibold text-white">📊 Distribuição por faixa de Score</h3>
+    <details class="glass-panel p-3 audit-major-section audit-disclosure">
+      <summary>Distribuição por faixa de Score</summary>
+      <div class="pt-3 space-y-2">
       <p class="text-[10px] text-gray-400">As cinco faixas são quintis calculados dentro do mercado e do período selecionado. São grupos descritivos relativos à amostra, não probabilidades nem calibração de confiança.</p>
       <div class="tablewrap">
         <table>
@@ -735,13 +752,16 @@
           </tbody>
         </table>
       </div>
-    </div>
+      </div>
+    </details>
 
 
     <!-- Auditoria do contexto defensivo: GAP pré-jogo x resultado real -->
-    <div class="glass-panel p-3 space-y-3 audit-major-section">
+    <details class="glass-panel p-3 audit-major-section audit-disclosure">
+      <summary>Auditoria do contexto defensivo</summary>
+      <div class="pt-3 space-y-3">
       <div>
-        <h3 class="text-xs font-semibold text-white">🛡️ Auditoria do contexto defensivo</h3>
+        <h3 class="text-xs font-semibold text-white">Comparação GAP pré-jogo × resultado real</h3>
         <p class="text-[10px] text-gray-400 mt-1">Classifica a defesa conforme o total que cede à posição, comparado à média da liga. A média real mostra a produção individual dos candidatos que enfrentaram cada perfil defensivo.</p>
       </div>
       <div class="grid grid-cols-2 gap-2">
@@ -774,11 +794,14 @@
       </div>
       <p id="gap-audit-note" class="text-[10px] text-gray-400">Aguardando dados concluídos...</p>
       <p class="text-[9px] text-gray-500">Margem de classificação: ±10% da média da liga para a mesma posição. A média real é a produção individual dos jogadores agrupados pelo perfil defensivo enfrentado; não representa taxa de acerto de apostas nem rentabilidade. Snapshots antigos sem benchmark da liga aparecem como “Sem referência”.</p>
-    </div>
+      </div>
+    </details>
 
     <!-- Comparação da qualidade do ranking diário -->
-    <div class="glass-panel p-3 space-y-2 audit-major-section">
-      <h3 class="text-xs font-semibold text-white">🎯 Ranking da captura · Top 10 por dia vs demais</h3>
+    <details class="glass-panel p-3 audit-major-section audit-disclosure">
+      <summary>Qualidade do ranking · Top 10 por dia vs demais</summary>
+      <div class="pt-3 space-y-2">
+      <h3 class="text-xs font-semibold text-white">Comparação da captura original</h3>
       <p class="text-[10px] text-gray-400">Compara os dez primeiros candidatos de cada data com os demais elegíveis, usando a ordem registrada no snapshot. A média real é descritiva; o resíduo compara o resultado com a média pré-jogo L10.</p>
       <div class="grid grid-cols-2 gap-2 text-center">
         <div class="rounded-lg bg-gray-900 border border-gray-800 p-2">
@@ -796,7 +819,8 @@
       </div>
       <p id="ranking-separation" class="text-[10px] text-gray-400">Diferença entre os grupos: —</p>
       <p id="ranking-sample-status" class="text-[9px] text-gray-500">Aguardando amostra.</p>
-    </div>
+      </div>
+    </details>
 
     <!-- Comparação diária do intervalo -->
     <div id="daily-breakdown-panel" class="glass-panel p-3 space-y-2 audit-major-section hidden">
