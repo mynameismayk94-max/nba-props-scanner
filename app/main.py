@@ -861,19 +861,34 @@ def customer_registration(payload: AuthCredentials, request: Request):
         raise HTTPException(status_code=403, detail="Cadastro ainda não está aberto.")
     if not DATABASE_URL:
         raise HTTPException(status_code=503, detail="Cadastro temporariamente indisponível.")
+    if not all(os.getenv(key) for key in ("SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM")):
+        raise HTTPException(status_code=503, detail="Confirmação por e-mail ainda não está configurada.")
     try:
-        with get_database_connection() as connection:
-            user_id = create_user(connection, payload.email, payload.password)
-            token = create_email_token(connection, user_id, "verify_email", 24)
+        from app.auth import normalize_email
+        email = normalize_email(payload.email)
+        try:
+            with get_database_connection() as connection:
+                user_id = create_user(connection, email, payload.password)
+                token = create_email_token(connection, user_id, "verify_email", 24)
+        except EmailAlreadyRegistered:
+            with get_database_connection() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT id, is_active, email_verified_at FROM app_users WHERE email = %s",
+                        (email,),
+                    )
+                    existing = cursor.fetchone()
+                if not existing or not existing[1] or existing[2]:
+                    return {"status": "pending_verification", "message": "Se o cadastro puder ser concluído, enviaremos um link de confirmação."}
+                user_id = int(existing[0])
+                token = create_email_token(connection, user_id, "verify_email", 24)
         link = _customer_action_url("verify", token)
         _send_customer_email(
-            payload.email.strip(),
+            email,
             "Confirme seu acesso ao NBA Props Analytics",
             "Olá! Confirme seu e-mail para ativar sua conta no NBA Props Analytics. "
             "O link expira em 24 horas: " + link,
         )
-        return {"status": "pending_verification", "message": "Se o cadastro puder ser concluído, enviaremos um link de confirmação."}
-    except EmailAlreadyRegistered:
         return {"status": "pending_verification", "message": "Se o cadastro puder ser concluído, enviaremos um link de confirmação."}
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
@@ -902,21 +917,23 @@ def customer_password_reset_request(payload: AuthEmail, request: Request):
         raise HTTPException(status_code=503, detail="Recuperação temporariamente indisponível.")
     generic = {"status": "ok", "message": "Se o e-mail estiver cadastrado, enviaremos as instruções."}
     try:
+        from app.auth import normalize_email
+        email = normalize_email(payload.email)
         with get_database_connection() as connection:
-            from app.auth import normalize_email
-            email = normalize_email(payload.email)
             with connection.cursor() as cursor:
                 cursor.execute("SELECT id, is_active, email_verified_at FROM app_users WHERE email = %s", (email,))
                 row = cursor.fetchone()
-            if row and row[1] and row[2]:
-                token = create_email_token(connection, int(row[0]), "reset_password", 1)
-            else:
-                token = None
+            token = create_email_token(connection, int(row[0]), "reset_password", 1) if row and row[1] and row[2] else None
         if token:
+            if not all(os.getenv(key) for key in ("SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM")):
+                raise RuntimeError("Serviço de e-mail não configurado.")
             link = _customer_action_url("reset", token)
-            _send_customer_email(email, "Recuperação de senha — NBA Props Analytics",
-                "Recebemos uma solicitação para redefinir sua senha. O link expira em 1 hora: " + link +
-                "\nSe você não solicitou, ignore esta mensagem.")
+            _send_customer_email(
+                email,
+                "Recuperação de senha — NBA Props Analytics",
+                "Recebemos uma solicitação para redefinir sua senha. O link expira em 1 hora: "
+                + link + "\nSe você não solicitou, ignore esta mensagem.",
+            )
         return generic
     except ValueError:
         return generic
