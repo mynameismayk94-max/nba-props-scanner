@@ -131,7 +131,7 @@ def authenticate_user(connection, email: str, password: str) -> dict:
             (normalized,),
         )
         row = cursor.fetchone()
-    if not row or not verify_password(password, row[2]) or not row[3]:
+    if not row or not verify_password(password, row[2]) or not row[3] or not row[4]:
         raise InvalidCredentials
     return {
         "id": int(row[0]), "email": row[1],
