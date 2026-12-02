@@ -789,6 +789,14 @@ def _validate_auth_origin(request: Request):
         raise HTTPException(status_code=403, detail="Origem não autorizada.")
 
 
+@app.get("/auth/config")
+def customer_auth_config():
+    return {
+        "required": os.getenv("CUSTOMER_AUTH_REQUIRED", "false").lower() == "true",
+        "registration_enabled": os.getenv("CUSTOMER_REGISTRATION_ENABLED", "false").lower() == "true",
+    }
+
+
 @app.post("/auth/login")
 def customer_login(payload: AuthCredentials, request: Request, response: Response):
     _validate_auth_origin(request)
