@@ -3,6 +3,7 @@ import time
 import re
 import os
 import secrets
+import hashlib
 import smtplib
 import ssl
 from email.message import EmailMessage
@@ -68,6 +69,64 @@ def _is_admin_request(request) -> bool:
     configured_key = os.getenv("ADMIN_API_KEY")
     supplied_key = request.headers.get("X-Admin-Key")
     return bool(configured_key and supplied_key and secrets.compare_digest(supplied_key, configured_key))
+
+# Cache curto de sessão para não abrir uma conexão Neon em cada chamada do Scanner.
+_CUSTOMER_SESSION_CACHE_TTL = 15
+_customer_session_cache = {}
+_customer_session_cache_lock = threading.Lock()
+_AUTH_PUBLIC_PATHS = {
+    "/", "/health", "/auth/config", "/auth/login", "/auth/me",
+    "/auth/logout", "/auth/register", "/auth/verify-email",
+    "/auth/password-reset/request", "/auth/password-reset/confirm",
+    "/docs", "/redoc", "/openapi.json",
+}
+
+
+@app.middleware("http")
+async def require_customer_session(request, call_next):
+    if os.getenv("CUSTOMER_AUTH_REQUIRED", "false").lower() != "true":
+        return await call_next(request)
+    path = request.url.path
+    if path in _AUTH_PUBLIC_PATHS or path.startswith("/static/"):
+        return await call_next(request)
+    # Rotinas internas continuam usando exclusivamente a chave de serviço.
+    if _is_admin_request(request):
+        return await call_next(request)
+    token = request.cookies.get("nba_session")
+    if not token:
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Acesso restrito. Entre na sua conta."},
+        )
+    token_key = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    now = monotonic()
+    with _customer_session_cache_lock:
+        cached = _customer_session_cache.get(token_key)
+        if cached and cached[0] > now:
+            request.state.customer = cached[1]
+            return await call_next(request)
+        _customer_session_cache.pop(token_key, None)
+    try:
+        with get_database_connection() as connection:
+            user = resolve_session(connection, token)
+    except Exception:
+        logger.exception("Falha ao validar sessão na camada HTTP.")
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Não foi possível validar o acesso agora."},
+        )
+    if not user:
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Sessão expirada. Entre novamente."},
+        )
+    with _customer_session_cache_lock:
+        if len(_customer_session_cache) > 2000:
+            _customer_session_cache.clear()
+        _customer_session_cache[token_key] = (now + _CUSTOMER_SESSION_CACHE_TTL, user)
+    request.state.customer = user
+    return await call_next(request)
+
 
 @app.middleware("http")
 async def rate_limit_requests(request, call_next):
@@ -841,6 +900,10 @@ def customer_session(request: Request):
 def customer_logout(request: Request, response: Response):
     _validate_auth_origin(request)
     token = request.cookies.get("nba_session")
+    if token:
+        token_key = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        with _customer_session_cache_lock:
+            _customer_session_cache.pop(token_key, None)
     if token and DATABASE_URL:
         try:
             with get_database_connection() as connection:
