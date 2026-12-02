@@ -12,16 +12,19 @@ from zoneinfo import ZoneInfo
 from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Optional
+from pydantic import BaseModel, Field
 from pathlib import Path
 
 import requests
 import psycopg
 from psycopg.types.json import Jsonb
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.security import APIKeyHeader
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.auth import AuthError, InvalidCredentials, authenticate_user, create_session, initialize_auth_tables, resolve_session, revoke_session
 
 from app.teammate_context import (
     build_candidate_teammate_context,
@@ -103,7 +106,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["GET", "OPTIONS"],
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "X-Admin-Key"],
 )
 
@@ -688,6 +691,99 @@ def save_audit_snapshots(
 @app.on_event("startup")
 def startup_database():
     initialize_database()
+    if DATABASE_URL:
+        try:
+            with get_database_connection() as connection:
+                initialize_auth_tables(connection)
+            logger.info("Estrutura de autenticação de clientes disponível.")
+        except Exception:
+            logger.exception("Não foi possível inicializar as tabelas de autenticação.")
+
+
+class AuthCredentials(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=12, max_length=128)
+
+
+def _auth_cookie_settings():
+    return {
+        "httponly": True,
+        "secure": os.getenv("AUTH_COOKIE_SECURE", "true").lower() == "true",
+        "samesite": "lax",
+        "path": "/",
+        "max_age": 7 * 24 * 60 * 60,
+    }
+
+
+def _validate_auth_origin(request: Request):
+    origin = request.headers.get("origin")
+    if origin and origin.rstrip("/") not in CORS_ORIGINS:
+        raise HTTPException(status_code=403, detail="Origem não autorizada.")
+
+
+@app.post("/auth/login")
+def customer_login(payload: AuthCredentials, request: Request, response: Response):
+    _validate_auth_origin(request)
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Autenticação indisponível.")
+    try:
+        with get_database_connection() as connection:
+            user = authenticate_user(connection, payload.email, payload.password)
+            token, expires_at = create_session(connection, user["id"])
+        response.set_cookie("nba_session", token, **_auth_cookie_settings())
+        return {
+            "status": "ok",
+            "user": {"id": user["id"], "email": user["email"]},
+            "expires_at": expires_at.isoformat(),
+        }
+    except (InvalidCredentials, ValueError, AuthError):
+        raise HTTPException(status_code=401, detail="E-mail ou senha inválidos.") from None
+    except Exception:
+        logger.exception("Falha interna ao autenticar cliente.")
+        raise HTTPException(status_code=503, detail="Não foi possível entrar agora.") from None
+
+
+@app.get("/auth/me")
+def customer_session(request: Request):
+    token = request.cookies.get("nba_session")
+    if not token or not DATABASE_URL:
+        raise HTTPException(status_code=401, detail="Sessão não autenticada.")
+    try:
+        with get_database_connection() as connection:
+            user = resolve_session(connection, token)
+        if not user:
+            raise HTTPException(status_code=401, detail="Sessão não autenticada.")
+        return {"status": "ok", "user": {"id": user["id"], "email": user["email"]}}
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Falha ao consultar sessão de cliente.")
+        raise HTTPException(status_code=503, detail="Não foi possível validar a sessão.") from None
+
+
+@app.post("/auth/logout")
+def customer_logout(request: Request, response: Response):
+    _validate_auth_origin(request)
+    token = request.cookies.get("nba_session")
+    if token and DATABASE_URL:
+        try:
+            with get_database_connection() as connection:
+                revoke_session(connection, token)
+        except Exception:
+            logger.exception("Falha ao revogar sessão de cliente.")
+            raise HTTPException(status_code=503, detail="Não foi possível encerrar a sessão.") from None
+    response.delete_cookie("nba_session", path="/", httponly=True,
+                           secure=os.getenv("AUTH_COOKIE_SECURE", "true").lower() == "true",
+                           samesite="lax")
+    return {"status": "ok"}
+
+
+@app.post("/auth/register")
+def customer_registration():
+    raise HTTPException(
+        status_code=403,
+        detail="Cadastro ainda não disponível. A abertura ocorrerá após a validação do fluxo de verificação.",
+    )
 
 
 HEADERS = {
