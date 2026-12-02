@@ -848,7 +848,7 @@ def _auth_cookie_settings():
 
 def _validate_auth_origin(request: Request):
     origin = request.headers.get("origin")
-    if origin and origin.rstrip("/") not in CORS_ORIGINS:
+    if not origin or origin.rstrip("/") not in CORS_ORIGINS:
         raise HTTPException(status_code=403, detail="Origem não autorizada.")
 
 
@@ -982,6 +982,8 @@ def customer_password_reset_request(payload: AuthEmail, request: Request):
     _validate_auth_origin(request)
     if not DATABASE_URL:
         raise HTTPException(status_code=503, detail="Recuperação temporariamente indisponível.")
+    if not all(os.getenv(key) for key in ("SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM")):
+        raise HTTPException(status_code=503, detail="Recuperação por e-mail ainda não está configurada.")
     generic = {"status": "ok", "message": "Se o e-mail estiver cadastrado, enviaremos as instruções."}
     try:
         from app.auth import normalize_email
@@ -992,8 +994,6 @@ def customer_password_reset_request(payload: AuthEmail, request: Request):
                 row = cursor.fetchone()
             token = create_email_token(connection, int(row[0]), "reset_password", 1) if row and row[1] and row[2] else None
         if token:
-            if not all(os.getenv(key) for key in ("SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM")):
-                raise RuntimeError("Serviço de e-mail não configurado.")
             link = _customer_action_url("reset", token)
             _send_customer_email(
                 email,
