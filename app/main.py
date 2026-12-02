@@ -100,12 +100,16 @@ async def require_customer_session(request, call_next):
         )
     token_key = hashlib.sha256(token.encode("utf-8")).hexdigest()
     now = monotonic()
+    cached_user = None
     with _customer_session_cache_lock:
         cached = _customer_session_cache.get(token_key)
         if cached and cached[0] > now:
-            request.state.customer = cached[1]
-            return await call_next(request)
-        _customer_session_cache.pop(token_key, None)
+            cached_user = cached[1]
+        else:
+            _customer_session_cache.pop(token_key, None)
+    if cached_user:
+        request.state.customer = cached_user
+        return await call_next(request)
     try:
         with get_database_connection() as connection:
             user = resolve_session(connection, token)
