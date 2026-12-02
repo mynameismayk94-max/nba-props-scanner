@@ -679,6 +679,10 @@
         <span class="audit-kpi-label">Erro relativo L10</span>
         <div class="audit-kpi-value text-teal-300" id="kpi-l10-relative">--%</div>
       </div>
+      <div class="audit-kpi-card">
+        <span class="audit-kpi-label">Superestimações</span>
+        <strong id="kpi-overestimation" class="audit-kpi-value text-orange-300">—</strong>
+      </div>
     </div>
 
     <details class="glass-panel p-3 audit-major-section audit-disclosure">
@@ -716,10 +720,6 @@
         <div class="audit-kpi-card">
           <span class="audit-kpi-label">Spearman</span>
           <strong id="kpi-spearman" class="audit-kpi-value text-purple-300">—</strong>
-        </div>
-        <div class="audit-kpi-card">
-          <span class="audit-kpi-label">Superestimações</span>
-          <strong id="kpi-overestimation" class="audit-kpi-value text-orange-300">—</strong>
         </div>
       </div>
       <p id="audit-error-diagnostic-note" class="audit-kpi-note text-[9px] text-gray-500">MBE = previsão − resultado: positivo indica tendência de superestimação e negativo de subestimação. Superestimações = percentual de previsões acima do resultado real. RMSE penaliza mais os erros grandes; MedAE representa o erro absoluto mediano. Spearman mede a associação monotônica entre a ordem do Score e a ordem do resultado.</p>
