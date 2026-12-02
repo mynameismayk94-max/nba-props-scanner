@@ -25,7 +25,7 @@ from psycopg.types.json import Jsonb
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.security import APIKeyHeader
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth import (AuthError, InvalidCredentials, EmailAlreadyRegistered, authenticate_user, create_session, create_user, create_email_token, consume_email_token, mark_email_verified, update_user_password, initialize_auth_tables, resolve_session, revoke_session)
