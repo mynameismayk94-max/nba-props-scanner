@@ -68,9 +68,27 @@ def _is_admin_request(request) -> bool:
 
 @app.middleware("http")
 async def rate_limit_requests(request, call_next):
-    # O limite público protege somente a rota de geração de candidatos.
-    # As telas fazem várias leituras independentes de auditoria/contexto; limitar
-    # todas as rotas por IP bloqueava consultas legítimas e causava falhas visíveis.
+    # Autenticação recebe limite próprio para reduzir tentativas automatizadas.
+    if request.url.path in {"/auth/login", "/auth/register"}:
+        now = monotonic()
+        window = 60
+        key = "auth:" + _rate_limit_key(request)
+        with _rate_limit_lock:
+            bucket = _rate_limit_buckets.setdefault(key, deque())
+            while bucket and bucket[0] <= now - window:
+                bucket.popleft()
+            if len(bucket) >= 10:
+                from fastapi.responses import JSONResponse
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Muitas tentativas. Aguarde um minuto."},
+                    headers={"Retry-After": str(window)},
+                )
+            bucket.append(now)
+        return await call_next(request)
+
+    # As telas fazem várias leituras independentes de auditoria/contexto;
+    # limitar todas as rotas por IP bloquearia consultas legítimas.
     if request.url.path != "/candidates" or _is_admin_request(request):
         return await call_next(request)
     now = monotonic()
