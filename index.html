@@ -453,11 +453,11 @@
     .header-nav button { padding-left: 6px !important; padding-right: 6px !important; font-size: 10px !important; }
   }
 
-  body.auth-required > header,
-  body.auth-required > main,
-  body.auth-required > footer { display: none !important; }
+  body.auth-required:not(.customer-authenticated) > header,
+  body.auth-required:not(.customer-authenticated) > main,
+  body.auth-required:not(.customer-authenticated) > footer { display: none !important; }
   #customer-auth-gate { display: none; position: fixed; inset: 0; z-index: 100; overflow-y: auto; }
-  body.auth-required #customer-auth-gate { display: flex; }
+  body.auth-required:not(.customer-authenticated) #customer-auth-gate { display: flex; }
   #customer-auth-gate { min-height: 100vh; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at top, rgba(16,185,129,.12), transparent 42%), #090d16; }
   .auth-panel { position: relative; width: 100%; max-width: 420px; background: #111827; border: 1px solid #263244; border-radius: 18px; padding: 24px; box-shadow: 0 24px 80px rgba(0,0,0,.45); }
   .auth-field { width: 100%; background: #090d16; border: 1px solid #374151; color: #f9fafb; border-radius: 9px; padding: 11px 12px; font-size: 13px; outline: none; }
