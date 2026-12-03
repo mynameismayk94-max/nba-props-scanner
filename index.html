@@ -2734,6 +2734,7 @@ if (contextRankingWrap) {
       document.body.classList.add('customer-authenticated');
       gate.style.display = 'none';
       document.body.classList.remove('auth-initializing');
+      requestAnimationFrame(() => window.scrollTo(0, 0));
     } catch(error) { message(error.message, true); }
   });
   document.getElementById('customer-register-form').addEventListener('submit', async event => {
@@ -2823,6 +2824,7 @@ if (contextRankingWrap) {
         gate.style.display = 'none';
       }
       document.body.classList.remove('auth-initializing');
+      requestAnimationFrame(() => window.scrollTo(0, 0));
     } catch(error) {
       document.body.classList.add('auth-required');
       gate.style.display = 'flex';
