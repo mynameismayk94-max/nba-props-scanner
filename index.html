@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<script>document.documentElement.classList.add('auth-initializing');</script>
 <title>NBA Props Analytics — Pro & Auditoria</title>
 
 <!-- Tailwind CSS & Inter Font -->
@@ -446,6 +447,9 @@
     .header-nav button { padding-left: 6px !important; padding-right: 6px !important; font-size: 10px !important; }
   }
 
+  html.auth-initializing body > header,
+  html.auth-initializing body > main,
+  html.auth-initializing body > footer,
   body.auth-initializing > header,
   body.auth-initializing > main,
   body.auth-initializing > footer,
@@ -2734,6 +2738,7 @@ if (contextRankingWrap) {
       document.body.classList.add('customer-authenticated');
       gate.style.display = 'none';
       document.body.classList.remove('auth-initializing');
+      document.documentElement.classList.remove('auth-initializing');
       requestAnimationFrame(() => window.scrollTo(0, 0));
     } catch(error) { message(error.message, true); }
   });
@@ -2796,6 +2801,7 @@ if (contextRankingWrap) {
         message(result.message || 'E-mail confirmado. Você já pode entrar.');
       } catch(error) { message(error.message, true); }
       document.body.classList.remove('auth-initializing');
+      document.documentElement.classList.remove('auth-initializing');
       return;
     }
     if (params.has('reset')) {
@@ -2804,6 +2810,7 @@ if (contextRankingWrap) {
       gate.style.display = 'flex';
       showView('new-password');
       document.body.classList.remove('auth-initializing');
+      document.documentElement.classList.remove('auth-initializing');
       return;
     }
     try {
@@ -2812,6 +2819,7 @@ if (contextRankingWrap) {
       if (!config.registration_enabled) document.getElementById('auth-show-register').style.display = 'none';
       if (!config.required) {
         document.body.classList.remove('auth-initializing');
+      document.documentElement.classList.remove('auth-initializing');
         return;
       }
       document.body.classList.add('auth-required');
@@ -2824,11 +2832,13 @@ if (contextRankingWrap) {
         gate.style.display = 'none';
       }
       document.body.classList.remove('auth-initializing');
+      document.documentElement.classList.remove('auth-initializing');
       requestAnimationFrame(() => window.scrollTo(0, 0));
     } catch(error) {
       document.body.classList.add('auth-required');
       gate.style.display = 'flex';
       document.body.classList.remove('auth-initializing');
+      document.documentElement.classList.remove('auth-initializing');
       message('Não foi possível validar seu acesso. Atualize a página.', true);
     }
   }
