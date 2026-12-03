@@ -1023,6 +1023,11 @@
 
 <!-- SCRIPTS DE LÓGICA -->
 <script>
+// A aplicação sempre inicia no topo, evitando restauração de rolagem
+// que possa deixar o cabeçalho oculto após login, logout ou recarga.
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+window.addEventListener('pageshow', () => window.scrollTo(0, 0));
+
 const data = document.getElementById('data');
 
 const todayLocal = new Date().toLocaleDateString('en-CA');
