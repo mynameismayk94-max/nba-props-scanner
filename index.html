@@ -276,10 +276,6 @@
   #audit-collection-date::-webkit-date-and-time-value { min-width: 0; text-align: left; }
   #audit-collection-date::-webkit-calendar-picker-indicator { margin: 0; padding: 0; }
 
-  /* Campo do servidor: contraste alto para leitura */
-  #api { color: #111827; background: #f9fafb; border-color: #9ca3af; font-weight: 500; }
-  #api:focus { color: #111827; background: #ffffff; border-color: #10b981; outline: none; box-shadow: 0 0 0 2px rgba(16, 185, 129, .12); }
-
   /* Legenda do critério de leitura do GAP */
   .scanner-legend { display: block; margin-top: 0; padding: 7px 9px; background: rgba(3, 7, 18, .45); border: 1px solid #1f2937; border-radius: 8px; font-size: 10px; line-height: 1.35; color: #9ca3af; }
   .scanner-legend summary { font-size: 10px; line-height: 1.3; }
@@ -317,9 +313,6 @@
     box-sizing: border-box !important;
     margin-top: 8px;
   }
-
-  /* Status do servidor com contraste legível */
-  .status { padding: 8px; background: rgba(15, 23, 42, 0.9); border: 1px solid #334155; border-radius: 6px; margin-top: 8px; font-size: 11px; color: #34d399; font-weight: 500; }
 
   /* Modais com proporção perfeita no celular */
   .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(3, 7, 18, 0.85); z-index: 1000; padding: 8px; overflow: hidden; }
@@ -482,7 +475,10 @@
     #customer-account-actions { width: 100%; justify-content: flex-end; }
     #customer-account-bar { max-width: 100%; }
   }
-  #customer-account-bar button { color: #6ee7b7; font-weight: 700; }
+  #customer-account-bar button { background: #064e3b; border: 1px solid rgba(52,211,153,.3); color: #a7f3d0; font-weight: 700; }
+  #customer-account-bar button:hover,
+  #customer-account-bar button:active { background: #047857; color: #ecfdf5; }
+  #customer-account-bar button:focus-visible { outline: 2px solid #34d399; outline-offset: 2px; box-shadow: 0 0 0 2px rgba(16,185,129,.18); }
   .auth-close { position: absolute; top: 12px; right: 12px; padding: 5px 8px; height: auto; background: transparent; color: #9ca3af; font-size: 11px; }
   .auth-close:hover { background: #1f2937; color: #fff; }
   body.auth-required .auth-close { display: none; }
@@ -573,18 +569,6 @@
 
   <!-- ==================== TAB 1: LIVE SCANNER ==================== -->
   <section id="tab-scanner" class="space-y-3">
-
-    <!-- Configuração de Conexão -->
-    <div class="glass-panel p-3">
-      <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2">
-        <span class="text-[11px] font-bold text-gray-300 uppercase tracking-wider">Servidor API</span>
-        <div class="flex items-center gap-2 w-full sm:w-auto">
-          <input id="api" class="text-xs" value="https://nba-props-scanner.onrender.com">
-          <button onclick="testar()" class="secondary whitespace-nowrap text-xs h-8 px-3">Testar</button>
-        </div>
-      </div>
-      <div id="status" class="status mt-1">Aguardando verificação...</div>
-    </div>
 
     <!-- Agenda de Jogos (Ajustado para caber na caixa perfeitamente) -->
     <div class="glass-panel p-3">
@@ -1039,20 +1023,7 @@
 
 <!-- SCRIPTS DE LÓGICA -->
 <script>
-const api = document.getElementById('api');
-const status = document.getElementById('status');
 const data = document.getElementById('data');
-
-const isStagingHost = window.location.hostname === 'nba-props-scanner-staging.onrender.com';
-api.value = isStagingHost ? window.location.origin : (localStorage.getItem('nbaPropsApiBase') || 'https://nba-props-scanner.onrender.com');
-
-function endereco(){
-  return api.value.trim().replace(/\/$/,'');
-}
-
-api.addEventListener('change', ()=>{
-  localStorage.setItem('nbaPropsApiBase', endereco());
-});
 
 const todayLocal = new Date().toLocaleDateString('en-CA');
 data.value = todayLocal;
@@ -1152,7 +1123,7 @@ function switchTab(tab) {
 }
 
 async function requisicao(caminho){
-  const resposta = await fetch(endereco() + caminho);
+  const resposta = await fetch(caminho, {credentials: 'same-origin'});
   if(!resposta.ok){
     throw new Error('Erro HTTP ' + resposta.status);
   }
@@ -1244,16 +1215,6 @@ function celulaDiferenca(cedido5, liga5, cedido10, liga10){
     '<div class="split-item"><span class="period-label">L5</span><span class="difference-value ' + classeContextoDefensivo(status5) + '">' + status5 + '</span><span class="sample">vs liga: ' + pct(delta5) + '</span></div>' +
     '<div class="split-item"><span class="period-label">L10</span><span class="difference-value ' + classeContextoDefensivo(status10) + '">' + status10 + '</span><span class="sample">vs liga: ' + pct(delta10) + '</span></div>' +
     '</div></td>';
-}
-
-async function testar(){
-  status.innerText = 'Testando...';
-  try{
-    const r = await requisicao('/health');
-    status.innerText = '✅ OK: ' + r.service;
-  }catch(e){
-    status.innerText = '❌ Erro de conexão';
-  }
 }
 
 async function carregarJogos(){
@@ -2493,11 +2454,6 @@ function limparResultadosAoMudarData(){
 }
 
 data.addEventListener('change', limparResultadosAoMudarData);
-
-
-document.addEventListener('DOMContentLoaded', () => {
-  testar();
-});
 
 
 // ============================================================
