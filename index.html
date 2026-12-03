@@ -456,10 +456,10 @@
   body.auth-required > header,
   body.auth-required > main,
   body.auth-required > footer { display: none !important; }
-  #customer-auth-gate { display: none; }
+  #customer-auth-gate { display: none; position: fixed; inset: 0; z-index: 100; overflow-y: auto; }
   body.auth-required #customer-auth-gate { display: flex; }
   #customer-auth-gate { min-height: 100vh; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at top, rgba(16,185,129,.12), transparent 42%), #090d16; }
-  .auth-panel { width: 100%; max-width: 420px; background: #111827; border: 1px solid #263244; border-radius: 18px; padding: 24px; box-shadow: 0 24px 80px rgba(0,0,0,.45); }
+  .auth-panel { position: relative; width: 100%; max-width: 420px; background: #111827; border: 1px solid #263244; border-radius: 18px; padding: 24px; box-shadow: 0 24px 80px rgba(0,0,0,.45); }
   .auth-field { width: 100%; background: #090d16; border: 1px solid #374151; color: #f9fafb; border-radius: 9px; padding: 11px 12px; font-size: 13px; outline: none; }
   .auth-field:focus { border-color: #10b981; box-shadow: 0 0 0 2px rgba(16,185,129,.12); }
   .auth-primary { width: 100%; background: #059669; color: white; border-radius: 9px; padding: 11px 14px; font-size: 13px; font-weight: 800; }
@@ -469,12 +469,17 @@
   #customer-account-bar { display: none; position: fixed; z-index: 60; right: 12px; bottom: 12px; background: #111827; border: 1px solid #374151; border-radius: 10px; padding: 7px 10px; color: #9ca3af; font-size: 10px; align-items: center; gap: 9px; }
   body.customer-authenticated #customer-account-bar { display: flex; }
   #customer-account-bar button { color: #6ee7b7; font-weight: 700; }
+  .auth-close { position: absolute; top: 12px; right: 12px; padding: 5px 8px; height: auto; background: transparent; color: #9ca3af; font-size: 11px; }
+  .auth-close:hover { background: #1f2937; color: #fff; }
+  body.auth-required .auth-close { display: none; }
+  #customer-account-open { background: #064e3b; border: 1px solid rgba(52,211,153,.3); color: #a7f3d0; white-space: nowrap; }
 </style>
 </head>
 
 <body class="min-h-screen flex flex-col justify-between antialiased">
 <div id="customer-auth-gate" aria-live="polite">
   <div class="auth-panel">
+    <button id="customer-auth-close" class="auth-close" type="button" aria-label="Fechar acesso">Fechar ✕</button>
     <div class="flex items-center gap-3 mb-6">
       <div class="h-10 w-10 rounded-xl bg-emerald-500 flex items-center justify-center text-gray-950 text-lg">🏀</div>
       <div><div class="text-white font-extrabold text-base">NBA Props <span class="text-emerald-400 font-normal">Analytics</span></div><div class="text-[10px] text-gray-500">Acesso à plataforma</div></div>
@@ -545,6 +550,7 @@
         Contexto NBA
       </button>
     </nav>
+    <button id="customer-account-open" type="button" class="text-[10px] font-bold rounded-md px-3 py-2">Acessar conta</button>
   </div>
 </header>
 
@@ -2762,6 +2768,22 @@ if (contextRankingWrap) {
       message(result.message || 'Senha atualizada. Entre novamente.');
     } catch(error) { message(error.message, true); }
   });
+  document.getElementById('customer-auth-close').addEventListener('click', () => {
+    if (!document.body.classList.contains('auth-required')) gate.style.display = 'none';
+  });
+  document.getElementById('customer-account-open').addEventListener('click', async () => {
+    try {
+      const sessionResponse = await fetch('/auth/me', {credentials:'same-origin'});
+      if (sessionResponse.ok) {
+        const data = await sessionResponse.json();
+        document.body.classList.add('customer-authenticated');
+        document.getElementById('customer-account-email').textContent = data.user.email;
+        return;
+      }
+      showView('login');
+      gate.style.display = 'flex';
+    } catch(error) { message('Não foi possível validar sua sessão. Tente novamente.', true); gate.style.display = 'flex'; }
+  });
   document.getElementById('customer-logout').addEventListener('click', async () => {
     try { await request('/auth/logout', {}); location.reload(); }
     catch(error) { alert(error.message); }
@@ -2789,9 +2811,9 @@ if (contextRankingWrap) {
     try {
       const configResponse = await fetch('/auth/config', {credentials:'same-origin'});
       const config = await configResponse.json();
+      if (!config.registration_enabled) document.getElementById('auth-show-register').style.display = 'none';
       if (!config.required) return;
       document.body.classList.add('auth-required');
-      if (!config.registration_enabled) document.getElementById('auth-show-register').style.display = 'none';
       gate.style.display = 'flex';
       const sessionResponse = await fetch('/auth/me', {credentials:'same-origin'});
       if (sessionResponse.ok) {
