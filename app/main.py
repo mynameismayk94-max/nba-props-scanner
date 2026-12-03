@@ -3,6 +3,10 @@ import time
 import re
 import os
 import secrets
+import hashlib
+import smtplib
+import ssl
+from email.message import EmailMessage
 import threading
 from collections import deque
 from time import monotonic
@@ -12,16 +16,19 @@ from zoneinfo import ZoneInfo
 from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Optional
+from pydantic import BaseModel, Field
 from pathlib import Path
 
 import requests
 import psycopg
 from psycopg.types.json import Jsonb
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.security import APIKeyHeader
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.auth import (AuthError, InvalidCredentials, EmailAlreadyRegistered, authenticate_user, create_session, create_user, create_email_token, consume_email_token, mark_email_verified, update_user_password, initialize_auth_tables, resolve_session, revoke_session)
 
 from app.teammate_context import (
     build_candidate_teammate_context,
@@ -63,11 +70,91 @@ def _is_admin_request(request) -> bool:
     supplied_key = request.headers.get("X-Admin-Key")
     return bool(configured_key and supplied_key and secrets.compare_digest(supplied_key, configured_key))
 
+# Cache curto de sessão para não abrir uma conexão Neon em cada chamada do Scanner.
+_CUSTOMER_SESSION_CACHE_TTL = 15
+_customer_session_cache = {}
+_customer_session_cache_lock = threading.Lock()
+_AUTH_PUBLIC_PATHS = {
+    "/", "/health", "/auth/config", "/auth/login", "/auth/me",
+    "/auth/logout", "/auth/register", "/auth/verify-email",
+    "/auth/password-reset/request", "/auth/password-reset/confirm",
+    "/docs", "/redoc", "/openapi.json",
+}
+
+
+@app.middleware("http")
+async def require_customer_session(request, call_next):
+    if os.getenv("CUSTOMER_AUTH_REQUIRED", "false").lower() != "true":
+        return await call_next(request)
+    path = request.url.path
+    if path in _AUTH_PUBLIC_PATHS or path.startswith("/static/"):
+        return await call_next(request)
+    # Rotinas internas continuam usando exclusivamente a chave de serviço.
+    if _is_admin_request(request):
+        return await call_next(request)
+    token = request.cookies.get("nba_session")
+    if not token:
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Acesso restrito. Entre na sua conta."},
+        )
+    token_key = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    now = monotonic()
+    cached_user = None
+    with _customer_session_cache_lock:
+        cached = _customer_session_cache.get(token_key)
+        if cached and cached[0] > now:
+            cached_user = cached[1]
+        else:
+            _customer_session_cache.pop(token_key, None)
+    if cached_user:
+        request.state.customer = cached_user
+        return await call_next(request)
+    try:
+        with get_database_connection() as connection:
+            user = resolve_session(connection, token)
+    except Exception:
+        logger.exception("Falha ao validar sessão na camada HTTP.")
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Não foi possível validar o acesso agora."},
+        )
+    if not user:
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Sessão expirada. Entre novamente."},
+        )
+    with _customer_session_cache_lock:
+        if len(_customer_session_cache) > 2000:
+            _customer_session_cache.clear()
+        _customer_session_cache[token_key] = (now + _CUSTOMER_SESSION_CACHE_TTL, user)
+    request.state.customer = user
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def rate_limit_requests(request, call_next):
-    # O limite público protege somente a rota de geração de candidatos.
-    # As telas fazem várias leituras independentes de auditoria/contexto; limitar
-    # todas as rotas por IP bloqueava consultas legítimas e causava falhas visíveis.
+    # Autenticação recebe limite próprio para reduzir tentativas automatizadas.
+    if request.url.path in {"/auth/login", "/auth/register", "/auth/password-reset/request", "/auth/password-reset/confirm"}:
+        now = monotonic()
+        window = 60
+        key = "auth:" + _rate_limit_key(request)
+        with _rate_limit_lock:
+            bucket = _rate_limit_buckets.setdefault(key, deque())
+            while bucket and bucket[0] <= now - window:
+                bucket.popleft()
+            if len(bucket) >= 10:
+                from fastapi.responses import JSONResponse
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Muitas tentativas. Aguarde um minuto."},
+                    headers={"Retry-After": str(window)},
+                )
+            bucket.append(now)
+        return await call_next(request)
+
+    # As telas fazem várias leituras independentes de auditoria/contexto;
+    # limitar todas as rotas por IP bloquearia consultas legítimas.
     if request.url.path != "/candidates" or _is_admin_request(request):
         return await call_next(request)
     now = monotonic()
@@ -103,7 +190,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["GET", "OPTIONS"],
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "X-Admin-Key"],
 )
 
@@ -688,6 +775,255 @@ def save_audit_snapshots(
 @app.on_event("startup")
 def startup_database():
     initialize_database()
+    if DATABASE_URL:
+        try:
+            with get_database_connection() as connection:
+                initialize_auth_tables(connection)
+            logger.info("Estrutura de autenticação de clientes disponível.")
+        except Exception:
+            logger.exception("Não foi possível inicializar as tabelas de autenticação.")
+
+
+class AuthCredentials(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=12, max_length=128)
+
+
+class AuthEmail(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+
+class AuthToken(BaseModel):
+    token: str = Field(min_length=20, max_length=256)
+
+
+class AuthPasswordReset(BaseModel):
+    token: str = Field(min_length=20, max_length=256)
+    password: str = Field(min_length=12, max_length=128)
+
+
+def _send_customer_email(recipient: str, subject: str, body: str):
+    host = os.getenv("SMTP_HOST")
+    username = os.getenv("SMTP_USERNAME")
+    password = os.getenv("SMTP_PASSWORD")
+    sender = os.getenv("SMTP_FROM")
+    if not all((host, username, password, sender)):
+        raise RuntimeError("Serviço de e-mail não configurado.")
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = sender
+    message["To"] = recipient
+    message.set_content(body)
+    port = int(os.getenv("SMTP_PORT", "587"))
+    timeout = 10
+    if os.getenv("SMTP_USE_SSL", "false").lower() == "true":
+        with smtplib.SMTP_SSL(host, port, timeout=timeout, context=ssl.create_default_context()) as server:
+            server.login(username, password)
+            server.send_message(message)
+    else:
+        with smtplib.SMTP(host, port, timeout=timeout) as server:
+            server.ehlo()
+            if os.getenv("SMTP_STARTTLS", "true").lower() == "true":
+                server.starttls(context=ssl.create_default_context())
+                server.ehlo()
+            server.login(username, password)
+            server.send_message(message)
+
+
+def _customer_action_url(parameter: str, token: str) -> str:
+    base = os.getenv("APP_BASE_URL", "https://nba-props-scanner-staging.onrender.com").rstrip("/")
+    from urllib.parse import urlencode
+    return base + "/?" + urlencode({parameter: token})
+
+
+def _auth_cookie_settings():
+    return {
+        "httponly": True,
+        "secure": os.getenv("AUTH_COOKIE_SECURE", "true").lower() == "true",
+        "samesite": "lax",
+        "path": "/",
+        "max_age": 7 * 24 * 60 * 60,
+    }
+
+
+def _validate_auth_origin(request: Request):
+    origin = request.headers.get("origin")
+    if not origin or origin.rstrip("/") not in CORS_ORIGINS:
+        raise HTTPException(status_code=403, detail="Origem não autorizada.")
+
+
+@app.get("/auth/config")
+def customer_auth_config():
+    return {
+        "required": os.getenv("CUSTOMER_AUTH_REQUIRED", "false").lower() == "true",
+        "registration_enabled": os.getenv("CUSTOMER_REGISTRATION_ENABLED", "false").lower() == "true",
+    }
+
+
+@app.post("/auth/login")
+def customer_login(payload: AuthCredentials, request: Request, response: Response):
+    _validate_auth_origin(request)
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Autenticação indisponível.")
+    try:
+        with get_database_connection() as connection:
+            user = authenticate_user(connection, payload.email, payload.password)
+            token, expires_at = create_session(connection, user["id"])
+        response.set_cookie("nba_session", token, **_auth_cookie_settings())
+        return {
+            "status": "ok",
+            "user": {"id": user["id"], "email": user["email"]},
+            "expires_at": expires_at.isoformat(),
+        }
+    except (InvalidCredentials, ValueError, AuthError):
+        raise HTTPException(status_code=401, detail="E-mail ou senha inválidos.") from None
+    except Exception:
+        logger.exception("Falha interna ao autenticar cliente.")
+        raise HTTPException(status_code=503, detail="Não foi possível entrar agora.") from None
+
+
+@app.get("/auth/me")
+def customer_session(request: Request):
+    token = request.cookies.get("nba_session")
+    if not token or not DATABASE_URL:
+        raise HTTPException(status_code=401, detail="Sessão não autenticada.")
+    try:
+        with get_database_connection() as connection:
+            user = resolve_session(connection, token)
+        if not user:
+            raise HTTPException(status_code=401, detail="Sessão não autenticada.")
+        return {"status": "ok", "user": {"id": user["id"], "email": user["email"]}}
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Falha ao consultar sessão de cliente.")
+        raise HTTPException(status_code=503, detail="Não foi possível validar a sessão.") from None
+
+
+@app.post("/auth/logout")
+def customer_logout(request: Request, response: Response):
+    _validate_auth_origin(request)
+    token = request.cookies.get("nba_session")
+    if token:
+        token_key = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        with _customer_session_cache_lock:
+            _customer_session_cache.pop(token_key, None)
+    if token and DATABASE_URL:
+        try:
+            with get_database_connection() as connection:
+                revoke_session(connection, token)
+        except Exception:
+            logger.exception("Falha ao revogar sessão de cliente.")
+            raise HTTPException(status_code=503, detail="Não foi possível encerrar a sessão.") from None
+    response.delete_cookie("nba_session", path="/", httponly=True,
+                           secure=os.getenv("AUTH_COOKIE_SECURE", "true").lower() == "true",
+                           samesite="lax")
+    return {"status": "ok"}
+
+
+@app.post("/auth/register")
+def customer_registration(payload: AuthCredentials, request: Request):
+    _validate_auth_origin(request)
+    if os.getenv("CUSTOMER_REGISTRATION_ENABLED", "false").lower() != "true":
+        raise HTTPException(status_code=403, detail="Cadastro ainda não está aberto.")
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Cadastro temporariamente indisponível.")
+    if not all(os.getenv(key) for key in ("SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM")):
+        raise HTTPException(status_code=503, detail="Confirmação por e-mail ainda não está configurada.")
+    try:
+        from app.auth import normalize_email
+        email = normalize_email(payload.email)
+        try:
+            with get_database_connection() as connection:
+                user_id = create_user(connection, email, payload.password)
+                token = create_email_token(connection, user_id, "verify_email", 24)
+        except EmailAlreadyRegistered:
+            with get_database_connection() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT id, is_active, email_verified_at FROM app_users WHERE email = %s",
+                        (email,),
+                    )
+                    existing = cursor.fetchone()
+                if not existing or not existing[1] or existing[2]:
+                    return {"status": "pending_verification", "message": "Se o cadastro puder ser concluído, enviaremos um link de confirmação."}
+                user_id = int(existing[0])
+                token = create_email_token(connection, user_id, "verify_email", 24)
+        link = _customer_action_url("verify", token)
+        _send_customer_email(
+            email,
+            "Confirme seu acesso ao NBA Props Analytics",
+            "Olá! Confirme seu e-mail para ativar sua conta no NBA Props Analytics. "
+            "O link expira em 24 horas: " + link,
+        )
+        return {"status": "pending_verification", "message": "Se o cadastro puder ser concluído, enviaremos um link de confirmação."}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except Exception:
+        logger.exception("Falha ao registrar cliente ou enviar confirmação.")
+        raise HTTPException(status_code=503, detail="Não foi possível concluir o cadastro agora.") from None
+
+
+@app.post("/auth/verify-email")
+def customer_verify_email(payload: AuthToken, request: Request):
+    _validate_auth_origin(request)
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Verificação indisponível.")
+    with get_database_connection() as connection:
+        user_id = consume_email_token(connection, payload.token, "verify_email")
+        if not user_id:
+            raise HTTPException(status_code=400, detail="Link inválido ou expirado.")
+        mark_email_verified(connection, user_id)
+    return {"status": "verified", "message": "E-mail confirmado. Você já pode entrar."}
+
+
+@app.post("/auth/password-reset/request")
+def customer_password_reset_request(payload: AuthEmail, request: Request):
+    _validate_auth_origin(request)
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Recuperação temporariamente indisponível.")
+    if not all(os.getenv(key) for key in ("SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM")):
+        raise HTTPException(status_code=503, detail="Recuperação por e-mail ainda não está configurada.")
+    generic = {"status": "ok", "message": "Se o e-mail estiver cadastrado, enviaremos as instruções."}
+    try:
+        from app.auth import normalize_email
+        email = normalize_email(payload.email)
+        with get_database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT id, is_active, email_verified_at FROM app_users WHERE email = %s", (email,))
+                row = cursor.fetchone()
+            token = create_email_token(connection, int(row[0]), "reset_password", 1) if row and row[1] and row[2] else None
+        if token:
+            link = _customer_action_url("reset", token)
+            _send_customer_email(
+                email,
+                "Recuperação de senha — NBA Props Analytics",
+                "Recebemos uma solicitação para redefinir sua senha. O link expira em 1 hora: "
+                + link + "\nSe você não solicitou, ignore esta mensagem.",
+            )
+        return generic
+    except ValueError:
+        return generic
+    except Exception:
+        logger.exception("Falha ao processar solicitação de recuperação de senha.")
+        raise HTTPException(status_code=503, detail="Não foi possível processar a solicitação agora.") from None
+
+
+@app.post("/auth/password-reset/confirm")
+def customer_password_reset_confirm(payload: AuthPasswordReset, request: Request):
+    _validate_auth_origin(request)
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Recuperação temporariamente indisponível.")
+    try:
+        with get_database_connection() as connection:
+            user_id = consume_email_token(connection, payload.token, "reset_password")
+            if not user_id:
+                raise HTTPException(status_code=400, detail="Link inválido ou expirado.")
+            update_user_password(connection, user_id, payload.password)
+        return {"status": "ok", "message": "Senha atualizada. Entre novamente com a nova senha."}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
 
 
 HEADERS = {

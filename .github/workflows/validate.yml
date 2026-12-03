@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - feature/central-contexto-nba
+      - feature/comercializacao-acesso
   pull_request:
     branches:
       - main
+      - feature/central-contexto-nba
 
 jobs:
   validate:
@@ -43,6 +45,14 @@ jobs:
               "/context/defense/team/{team}",
               "/context-validation",
               "/teammate-split-validation",
+              "/auth/config",
+              "/auth/login",
+              "/auth/me",
+              "/auth/logout",
+              "/auth/register",
+              "/auth/verify-email",
+              "/auth/password-reset/request",
+              "/auth/password-reset/confirm",
           }
           missing = required - paths
           assert not missing, f"Missing Context routes: {sorted(missing)}"
