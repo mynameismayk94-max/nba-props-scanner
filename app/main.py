@@ -4,9 +4,7 @@ import re
 import os
 import secrets
 import hashlib
-import smtplib
-import ssl
-from email.message import EmailMessage
+from email.utils import parseaddr
 import threading
 from collections import deque
 from time import monotonic
@@ -803,31 +801,35 @@ class AuthPasswordReset(BaseModel):
 
 
 def _send_customer_email(recipient: str, subject: str, body: str):
-    host = os.getenv("SMTP_HOST")
-    username = os.getenv("SMTP_USERNAME")
-    password = os.getenv("SMTP_PASSWORD")
-    sender = os.getenv("SMTP_FROM")
-    if not all((host, username, password, sender)):
+    """Send transactional mail through Brevo's HTTPS API (Render free blocks SMTP)."""
+    api_key = os.getenv("BREVO_API_KEY")
+    sender_config = os.getenv("SMTP_FROM")
+    if not api_key or not sender_config:
         raise RuntimeError("Serviço de e-mail não configurado.")
-    message = EmailMessage()
-    message["Subject"] = subject
-    message["From"] = sender
-    message["To"] = recipient
-    message.set_content(body)
-    port = int(os.getenv("SMTP_PORT", "587"))
-    timeout = 10
-    if os.getenv("SMTP_USE_SSL", "false").lower() == "true":
-        with smtplib.SMTP_SSL(host, port, timeout=timeout, context=ssl.create_default_context()) as server:
-            server.login(username, password)
-            server.send_message(message)
-    else:
-        with smtplib.SMTP(host, port, timeout=timeout) as server:
-            server.ehlo()
-            if os.getenv("SMTP_STARTTLS", "true").lower() == "true":
-                server.starttls(context=ssl.create_default_context())
-                server.ehlo()
-            server.login(username, password)
-            server.send_message(message)
+
+    sender_email = parseaddr(sender_config)[1] or sender_config.strip()
+    sender_name = parseaddr(sender_config)[0] or "NBA Props Analytics"
+    if not sender_email or "@" not in sender_email:
+        raise RuntimeError("Remetente de e-mail inválido.")
+
+    response = requests.post(
+        "https://api.brevo.com/v3/smtp/email",
+        headers={
+            "api-key": api_key,
+            "accept": "application/json",
+            "content-type": "application/json",
+        },
+        json={
+            "sender": {"name": sender_name, "email": sender_email},
+            "to": [{"email": recipient}],
+            "subject": subject,
+            "textContent": body,
+        },
+        timeout=(5, 15),
+    )
+    if not response.ok:
+        logger.error("Brevo API recusou envio transacional (HTTP %s).", response.status_code)
+        response.raise_for_status()
 
 
 def _customer_action_url(parameter: str, token: str) -> str:
@@ -928,7 +930,7 @@ def customer_registration(payload: AuthCredentials, request: Request):
         raise HTTPException(status_code=403, detail="Cadastro ainda não está aberto.")
     if not DATABASE_URL:
         raise HTTPException(status_code=503, detail="Cadastro temporariamente indisponível.")
-    if not all(os.getenv(key) for key in ("SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM")):
+    if not all(os.getenv(key) for key in ("BREVO_API_KEY", "SMTP_FROM")):
         raise HTTPException(status_code=503, detail="Confirmação por e-mail ainda não está configurada.")
     try:
         from app.auth import normalize_email
@@ -982,7 +984,7 @@ def customer_password_reset_request(payload: AuthEmail, request: Request):
     _validate_auth_origin(request)
     if not DATABASE_URL:
         raise HTTPException(status_code=503, detail="Recuperação temporariamente indisponível.")
-    if not all(os.getenv(key) for key in ("SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM")):
+    if not all(os.getenv(key) for key in ("BREVO_API_KEY", "SMTP_FROM")):
         raise HTTPException(status_code=503, detail="Recuperação por e-mail ainda não está configurada.")
     generic = {"status": "ok", "message": "Se o e-mail estiver cadastrado, enviaremos as instruções."}
     try:
