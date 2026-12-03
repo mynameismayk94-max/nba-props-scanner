@@ -453,6 +453,9 @@
     .header-nav button { padding-left: 6px !important; padding-right: 6px !important; font-size: 10px !important; }
   }
 
+  body.auth-initializing > header,
+  body.auth-initializing > main,
+  body.auth-initializing > footer,
   body.auth-required:not(.customer-authenticated) > header,
   body.auth-required:not(.customer-authenticated) > main,
   body.auth-required:not(.customer-authenticated) > footer { display: none !important; }
@@ -470,8 +473,15 @@
   .auth-password-toggle { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 4px; background: transparent; color: #9ca3af; border: 0; }
   .auth-password-toggle:hover { background: rgba(55,65,81,.55); color: #d1d5db; }
   #customer-auth-status { min-height: 18px; font-size: 11px; color: #9ca3af; }
-  #customer-account-bar { display: none; position: fixed; z-index: 60; right: 12px; bottom: 12px; background: #111827; border: 1px solid #374151; border-radius: 10px; padding: 7px 10px; color: #9ca3af; font-size: 10px; align-items: center; gap: 9px; }
+  #customer-account-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+  #customer-account-bar { display: none; position: static; z-index: auto; max-width: 100%; background: rgba(17,24,39,.8); border: 1px solid #374151; border-radius: 8px; padding: 6px 9px; color: #9ca3af; font-size: 10px; align-items: center; gap: 9px; }
+  #customer-account-email { max-width: min(42vw, 220px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body.customer-authenticated #customer-account-bar { display: flex; }
+  body.customer-authenticated #customer-account-open { display: none !important; }
+  @media (max-width: 640px) {
+    #customer-account-actions { width: 100%; justify-content: flex-end; }
+    #customer-account-bar { max-width: 100%; }
+  }
   #customer-account-bar button { color: #6ee7b7; font-weight: 700; }
   .auth-close { position: absolute; top: 12px; right: 12px; padding: 5px 8px; height: auto; background: transparent; color: #9ca3af; font-size: 11px; }
   .auth-close:hover { background: #1f2937; color: #fff; }
@@ -528,10 +538,8 @@
     <p class="text-[9px] text-gray-600 mt-4">Seus dados de acesso são individuais. Os dados de pesquisa NBA são compartilhados e somente para consulta.</p>
   </div>
 </div>
-<div id="customer-account-bar"><span id="customer-account-email"></span><button type="button" id="customer-logout">Sair</button></div>
-
 <!-- SaaS Top Header Proporcional -->
-<header class="glass-panel sticky top-0 z-50 border-b border-gray-800 rounded-none">
+<header class="glass-panel relative z-20 border-b border-gray-800 rounded-none">
   <div class="max-w-7xl mx-auto px-3 min-h-12 py-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
     <div class="flex items-center space-x-2 min-w-0 shrink-0">
       <div class="h-7 w-7 rounded-lg bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center font-bold text-gray-950 text-xs shrink-0 shadow">
@@ -554,7 +562,10 @@
         Contexto NBA
       </button>
     </nav>
-    <button id="customer-account-open" type="button" class="text-[10px] font-bold rounded-md px-3 py-2">Acessar conta</button>
+    <div id="customer-account-actions">
+      <button id="customer-account-open" type="button" class="text-[10px] font-bold rounded-md px-3 py-2">Acessar conta</button>
+      <div id="customer-account-bar"><span id="customer-account-email"></span><button type="button" id="customer-logout">Sair</button></div>
+    </div>
   </div>
 </header>
 
@@ -2755,9 +2766,13 @@ if (contextRankingWrap) {
     const data = Object.fromEntries(new FormData(event.currentTarget));
     try {
       await request('/auth/login', data);
+      const sessionResponse = await fetch('/auth/me', {credentials:'same-origin'});
+      if (!sessionResponse.ok) throw new Error('Login realizado, mas não foi possível validar a sessão. Tente novamente.');
+      const session = await sessionResponse.json();
+      document.getElementById('customer-account-email').textContent = session.user.email;
       document.body.classList.add('customer-authenticated');
       gate.style.display = 'none';
-      location.reload();
+      document.body.classList.remove('auth-initializing');
     } catch(error) { message(error.message, true); }
   });
   document.getElementById('customer-register-form').addEventListener('submit', async event => {
@@ -2807,6 +2822,7 @@ if (contextRankingWrap) {
     catch(error) { alert(error.message); }
   });
   async function initialize() {
+    document.body.classList.add('auth-initializing');
     const params = new URLSearchParams(location.search);
     if (params.has('verify')) {
       document.body.classList.add('auth-required');
@@ -2817,6 +2833,7 @@ if (contextRankingWrap) {
         history.replaceState({}, '', location.pathname);
         message(result.message || 'E-mail confirmado. Você já pode entrar.');
       } catch(error) { message(error.message, true); }
+      document.body.classList.remove('auth-initializing');
       return;
     }
     if (params.has('reset')) {
@@ -2824,13 +2841,17 @@ if (contextRankingWrap) {
       document.body.classList.add('auth-required');
       gate.style.display = 'flex';
       showView('new-password');
+      document.body.classList.remove('auth-initializing');
       return;
     }
     try {
       const configResponse = await fetch('/auth/config', {credentials:'same-origin'});
       const config = await configResponse.json();
       if (!config.registration_enabled) document.getElementById('auth-show-register').style.display = 'none';
-      if (!config.required) return;
+      if (!config.required) {
+        document.body.classList.remove('auth-initializing');
+        return;
+      }
       document.body.classList.add('auth-required');
       gate.style.display = 'flex';
       const sessionResponse = await fetch('/auth/me', {credentials:'same-origin'});
@@ -2840,9 +2861,11 @@ if (contextRankingWrap) {
         document.getElementById('customer-account-email').textContent = data.user.email;
         gate.style.display = 'none';
       }
+      document.body.classList.remove('auth-initializing');
     } catch(error) {
       document.body.classList.add('auth-required');
       gate.style.display = 'flex';
+      document.body.classList.remove('auth-initializing');
       message('Não foi possível validar seu acesso. Atualize a página.', true);
     }
   }
