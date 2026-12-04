@@ -492,6 +492,7 @@
   .auth-close:hover { background: #1f2937; color: #fff; }
   body.auth-required .auth-close { display: none; }
   #customer-account-open { background: #064e3b; border: 1px solid rgba(52,211,153,.3); color: #a7f3d0; white-space: nowrap; }
+  #billing-onboarding-notice { position: relative; z-index: 5; }
   #billing-profile-modal { display: none; position: fixed; inset: 0; z-index: 90; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.72); overflow-y: auto; }
   #billing-profile-modal.open { display: flex; }
   .billing-profile-panel { width: 100%; max-width: 460px; max-height: calc(100vh - 32px); overflow-y: auto; background: #111827; border: 1px solid #263244; border-radius: 16px; padding: 20px; box-shadow: 0 24px 80px rgba(0,0,0,.5); }
@@ -578,30 +579,37 @@
     </nav>
     <div id="customer-account-actions">
       <button id="customer-account-open" type="button" class="text-[10px] font-bold rounded-md px-3 py-2">Acessar conta</button>
-      <div id="customer-account-bar"><span id="customer-account-email"></span><button type="button" id="customer-billing-open">Minha conta</button><button type="button" id="customer-logout">Sair</button></div>
+      <div id="customer-account-bar"><span id="customer-account-email"></span><button type="button" id="customer-billing-open">Completar cadastro</button><button type="button" id="customer-logout">Sair</button></div>
     </div>
   </div>
 </header>
+
+<div id="billing-onboarding-notice" class="hidden max-w-7xl mx-auto w-full px-3 pt-3" role="status" aria-live="polite">
+  <div class="rounded-xl border border-amber-700/60 bg-amber-950/30 p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div class="min-w-0"><div id="billing-onboarding-title" class="text-amber-200 text-sm font-extrabold">Ação necessária: conclua seu cadastro financeiro</div><p id="billing-onboarding-description" class="text-amber-100/80 text-xs mt-1 leading-relaxed">Para continuar com a contratação do NBA Props Analytics, clique em “Minha conta” e preencha seus dados financeiros. Esta etapa é necessária e não gera cobrança.</p></div>
+    <button type="button" id="billing-onboarding-open" class="shrink-0 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold px-4 py-2.5">Completar cadastro</button>
+  </div>
+</div>
 
 <div id="billing-profile-modal" role="dialog" aria-modal="true" aria-labelledby="billing-profile-title">
   <section class="billing-profile-panel">
     <div class="flex items-start justify-between gap-4 mb-4">
       <div>
         <h2 id="billing-profile-title" class="text-white text-base font-extrabold">Minha conta</h2>
-        <p class="text-gray-400 text-[11px] mt-1">Cadastro financeiro para pagamentos futuros.</p>
+        <p class="text-gray-400 text-[11px] mt-1">Etapa necessária para contratar seu plano NBA Props Analytics.</p>
       </div>
       <button type="button" id="billing-profile-close" class="secondary shrink-0" aria-label="Fechar">Fechar</button>
     </div>
     <div id="billing-profile-complete" class="hidden rounded-lg border border-emerald-800 bg-emerald-950/30 p-3">
       <div class="text-emerald-300 text-sm font-bold">Cadastro financeiro concluído</div>
-      <p class="text-gray-400 text-[11px] mt-1">Seus dados já estão vinculados à sua conta. Você não precisa cadastrá-los novamente.</p>
+      <p class="text-gray-300 text-xs mt-1 leading-relaxed">Seus dados já estão vinculados à sua conta. A próxima etapa será escolher a forma de pagamento e contratar o plano. O cadastro, sozinho, ainda não ativa uma assinatura.</p>
     </div>
     <form id="billing-profile-form" class="space-y-3">
-      <p class="text-gray-400 text-[11px]">Informe os dados do titular que serão enviados ao Asaas para criar seu cadastro financeiro.</p>
+      <p class="text-gray-300 text-xs leading-relaxed">Para prosseguir com a contratação, conclua este cadastro financeiro. Informe os dados do titular que serão enviados ao Asaas.</p>
       <div><label class="billing-label" for="billing-name">Nome completo</label><input class="billing-field" id="billing-name" name="name" autocomplete="name" minlength="3" maxlength="100" required></div>
       <div><label class="billing-label" for="billing-cpf">CPF</label><input class="billing-field" id="billing-cpf" name="cpf" inputmode="numeric" autocomplete="off" placeholder="Somente números ou com pontuação" minlength="11" maxlength="14" required></div>
       <div><label class="billing-label" for="billing-phone">Telefone com DDD</label><input class="billing-field" id="billing-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(27) 99999-9999" minlength="10" maxlength="16" required></div>
-      <p class="text-gray-500 text-[10px] leading-relaxed">Os dados são enviados ao Asaas para o cadastro financeiro e não são armazenados no banco de dados da plataforma. Este cadastro não gera cobrança nem assinatura.</p>
+      <p class="text-gray-400 text-[10px] leading-relaxed">Seus dados são enviados ao Asaas e não são armazenados no banco de dados da plataforma. Importante: concluir este cadastro não gera cobrança, não cria uma assinatura e não libera o acesso ao plano. A contratação e a confirmação do pagamento serão etapas separadas.</p>
       <button id="billing-profile-submit" type="submit">Salvar cadastro financeiro</button>
     </form>
     <p id="billing-profile-status" class="mt-3" role="status" aria-live="polite"></p>
@@ -2817,6 +2825,7 @@ if (contextRankingWrap) {
         const data = await sessionResponse.json();
         document.body.classList.add('customer-authenticated');
         document.getElementById('customer-account-email').textContent = data.user.email;
+        await refreshBillingOnboarding();
         return;
       }
       showView('login');
@@ -2833,6 +2842,38 @@ if (contextRankingWrap) {
     billingStatus.style.color = error ? '#f87171' : '#9ca3af';
   };
   const closeBillingModal = () => billingModal.classList.remove('open');
+  const billingNotice = document.getElementById('billing-onboarding-notice');
+  const billingNoticeTitle = document.getElementById('billing-onboarding-title');
+  const billingNoticeDescription = document.getElementById('billing-onboarding-description');
+  const refreshBillingOnboarding = async () => {
+    if (!document.body.classList.contains('customer-authenticated')) {
+      billingNotice.classList.add('hidden');
+      return;
+    }
+    try {
+      const response = await fetch('/billing/customer/status', {credentials:'same-origin'});
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error('status unavailable');
+      billingNotice.classList.remove('hidden');
+      if (result.registered) {
+        billingNoticeTitle.textContent = 'Cadastro financeiro concluído';
+        billingNoticeDescription.textContent = 'Seus dados já estão vinculados. A próxima etapa será escolher a forma de pagamento e contratar o plano. O cadastro, sozinho, ainda não ativa uma assinatura.';
+        billingNotice.classList.remove('border-amber-700/60', 'bg-amber-950/30');
+        billingNotice.classList.add('border-emerald-700/60', 'bg-emerald-950/20');
+      } else {
+        billingNoticeTitle.textContent = 'Ação necessária: conclua seu cadastro financeiro';
+        billingNoticeDescription.textContent = 'Para continuar com a contratação do NBA Props Analytics, clique em “Minha conta” e preencha seus dados financeiros. Esta etapa é necessária e não gera cobrança.';
+        billingNotice.classList.remove('border-emerald-700/60', 'bg-emerald-950/20');
+        billingNotice.classList.add('border-amber-700/60', 'bg-amber-950/30');
+      }
+    } catch(error) {
+      billingNotice.classList.add('hidden');
+    }
+  };
+  document.getElementById('billing-onboarding-open').addEventListener('click', () => {
+    document.getElementById('customer-billing-open').click();
+  });
+
   document.getElementById('customer-billing-open').addEventListener('click', async () => {
     billingModal.classList.add('open');
     billingForm.classList.remove('hidden');
@@ -2880,6 +2921,7 @@ if (contextRankingWrap) {
       billingForm.classList.add('hidden');
       billingComplete.classList.remove('hidden');
       billingMessage(result.message || 'Cadastro financeiro concluído.');
+      await refreshBillingOnboarding();
     } catch(error) {
       billingMessage(error.message, true);
     } finally {
@@ -2930,6 +2972,7 @@ if (contextRankingWrap) {
         const data = await sessionResponse.json();
         document.body.classList.add('customer-authenticated');
         document.getElementById('customer-account-email').textContent = data.user.email;
+        await refreshBillingOnboarding();
       } else {
         document.body.classList.add('auth-required');
         gate.style.display = 'flex';
