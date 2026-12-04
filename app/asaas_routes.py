@@ -836,6 +836,7 @@ def register_billing_customer(
                     """,
                     (user_id,),
                 )
+                existing = cursor.fetchone()
                 profile_payload = {
                     "name": name,
                     "cpfCnpj": cpf,
