@@ -104,13 +104,13 @@ class AsaasClient:
                         code = str(item.get("code") or "").strip()[:80]
                         description = str(item.get("description") or "").strip()[:300]
                         description = re.sub(
-                            r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}",
+                            r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}",
                             "[redacted-email]",
                             description,
                             flags=re.IGNORECASE,
                         )
-                        description = re.sub(r"\\b\\d{11}\\b", "[redacted-number]", description)
-                        description = re.sub(r"\\b\\d{10,13}\\b", "[redacted-number]", description)
+                        description = re.sub(r"\b\\d{11}\b", "[redacted-number]", description)
+                        description = re.sub(r"\b\\d{10,13}\b", "[redacted-number]", description)
                         if code or description:
                             provider_errors.append({"code": code or None, "description": description or None})
             except (ValueError, TypeError):
