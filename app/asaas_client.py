@@ -1,0 +1,115 @@
+"""Small, isolated Asaas API client.
+
+The client defaults to Sandbox and never performs automatic retries. It is not
+called during application startup, so billing-provider availability cannot
+prevent the Scanner or authentication service from starting.
+"""
+from __future__ import annotations
+
+import os
+from typing import Any
+from urllib.parse import urljoin
+
+import requests
+
+
+_ASAAS_BASE_URLS = {
+    "sandbox": "https://api-sandbox.asaas.com/v3/",
+    "production": "https://api.asaas.com/v3/",
+}
+
+
+class AsaasConfigurationError(RuntimeError):
+    """Raised when the Asaas client cannot be configured safely."""
+
+
+class AsaasAPIError(RuntimeError):
+    """Raised for an unsuccessful Asaas API response."""
+
+    def __init__(self, status_code: int, message: str = "Asaas API request failed"):
+        self.status_code = status_code
+        super().__init__(f"{message} (HTTP {status_code})")
+
+
+class AsaasClient:
+    """Minimal synchronous client for explicit, server-side Asaas operations."""
+
+    def __init__(
+        self,
+        api_key: str | None = None,
+        environment: str | None = None,
+        timeout: tuple[float, float] = (5.0, 20.0),
+    ) -> None:
+        self.api_key = (api_key or os.getenv("ASAAS_API_KEY") or "").strip()
+        self.environment = (
+            environment or os.getenv("ASAAS_ENVIRONMENT") or "sandbox"
+        ).strip().lower()
+
+        if not self.api_key:
+            raise AsaasConfigurationError("ASAAS_API_KEY is not configured.")
+
+        if self.environment not in _ASAAS_BASE_URLS:
+            raise AsaasConfigurationError(
+                "ASAAS_ENVIRONMENT must be 'sandbox' or 'production'."
+            )
+
+        self.base_url = _ASAAS_BASE_URLS[self.environment]
+        self.timeout = timeout
+        self.session = requests.Session()
+        self.session.headers.update(
+            {
+                "access_token": self.api_key,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "NBA-Props-Analytics/1.0",
+            }
+        )
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Send one API request; callers must handle retries explicitly."""
+        clean_path = path.lstrip("/")
+        if not clean_path or "://" in clean_path or clean_path.startswith("//"):
+            raise ValueError("Asaas API path must be a relative path.")
+
+        url = urljoin(self.base_url, clean_path)
+        try:
+            response = self.session.request(
+                method=method.upper(),
+                url=url,
+                json=payload,
+                timeout=self.timeout,
+            )
+        except requests.RequestException:
+            # Do not include request headers, credentials, or provider payloads.
+            raise AsaasAPIError(0, "Could not reach Asaas API") from None
+
+        if not response.ok:
+            raise AsaasAPIError(response.status_code)
+
+        if not response.content:
+            return {}
+
+        try:
+            data = response.json()
+        except ValueError:
+            raise AsaasAPIError(
+                response.status_code, "Asaas returned an invalid response"
+            ) from None
+
+        if not isinstance(data, dict):
+            raise AsaasAPIError(
+                response.status_code, "Asaas returned an unexpected response"
+            )
+        return data
+
+    def get_account(self) -> dict[str, Any]:
+        """Read account metadata to validate credentials (no financial action)."""
+        return self.request("GET", "myAccount")
+
+    def close(self) -> None:
+        self.session.close()
