@@ -2917,6 +2917,10 @@ if (contextRankingWrap) {
     ];
     buttons.forEach(button => { button.disabled = true; button.classList.add('opacity-60'); });
     link.classList.add('hidden');
+    document.getElementById('billing-bank-slip-link').classList.add('hidden');
+    document.getElementById('billing-pix-details').classList.add('hidden');
+    document.getElementById('billing-pix-qr').classList.add('hidden');
+    document.getElementById('billing-pix-copy').value = '';
     status.textContent = 'Preparando sua contratação...';
     try {
       const response = await fetch('/billing/checkout', {
@@ -2931,7 +2935,6 @@ if (contextRankingWrap) {
         link.href = result.checkout_url;
         link.classList.remove('hidden');
         status.textContent = 'Checkout criado. Abra o ambiente seguro do Asaas e conclua o pagamento. O retorno ao site não ativa o plano sem confirmação financeira.';
-        window.open(result.checkout_url, '_blank', 'noopener');
       } else {
         status.textContent = result.message || 'Contratação iniciada. Aguardando a primeira cobrança do Asaas.';
       }
