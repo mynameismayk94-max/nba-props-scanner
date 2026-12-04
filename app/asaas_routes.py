@@ -488,20 +488,33 @@ def billing_account_diagnostic(request: Request):
                 )
                 customer_registered = bool(cursor.fetchone()[0])
 
-        blocking_subscriptions = [
-            item for item in subscriptions
-            if item["status"] in {"pending", "active", "overdue"}
-        ]
-        pending_checkouts = [
-            item for item in checkouts if item["status"] == "pending"
-        ]
+                cursor.execute(
+                    """
+                    SELECT COUNT(*)
+                    FROM app_subscriptions
+                    WHERE user_id = %s AND status IN ('pending', 'active', 'overdue')
+                    """,
+                    (user_id,),
+                )
+                blocking_subscription_count = int(cursor.fetchone()[0])
+
+                cursor.execute(
+                    """
+                    SELECT COUNT(*)
+                    FROM app_billing_checkouts
+                    WHERE user_id = %s AND status = 'pending'
+                    """,
+                    (user_id,),
+                )
+                pending_checkout_count = int(cursor.fetchone()[0])
+
         return {
             "ok": True,
             "read_only": True,
             "provider_customer_registered": customer_registered,
             "subscription_count_returned": len(subscriptions),
-            "blocking_subscription_count": len(blocking_subscriptions),
-            "pending_checkout_count": len(pending_checkouts),
+            "blocking_subscription_count": blocking_subscription_count,
+            "pending_checkout_count": pending_checkout_count,
             "subscriptions": subscriptions,
             "checkouts": checkouts,
             "payments": payments,
