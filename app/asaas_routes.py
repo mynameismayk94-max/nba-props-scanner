@@ -60,6 +60,211 @@ def check_asaas_connection(x_admin_key: str | None = Header(default=None)):
             client.close()
 
 
+class BillingCheckoutRequest(BaseModel):
+    billing_type: str = Field(pattern="^(CREDIT_CARD|BOLETO)$")
+
+
+PLAN_CODE = "nba_props_monthly"
+PLAN_AMOUNT = 34.90
+PLAN_DESCRIPTION = "NBA Props Analytics - Plano mensal"
+
+
+@router.post("/billing/checkout")
+def create_billing_checkout(payload: BillingCheckoutRequest, request: Request):
+    """Start a monthly plan checkout; never grants access before payment confirmation."""
+    _validate_billing_origin(request)
+    user = getattr(request.state, "customer", None)
+    if not user or not user.get("id"):
+        raise HTTPException(status_code=401, detail="Entre na sua conta para continuar.")
+
+    billing_type = payload.billing_type
+    user_id = int(user["id"])
+    origin = request.headers.get("origin", "").rstrip("/")
+    client = None
+    try:
+        with _get_database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (user_id,))
+                cursor.execute(
+                    """
+                    SELECT provider_customer_id
+                    FROM app_billing_customers
+                    WHERE user_id = %s AND provider = 'asaas'
+                    """,
+                    (user_id,),
+                )
+                customer = cursor.fetchone()
+                if not customer:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Conclua seu cadastro financeiro antes de contratar.",
+                    )
+                cursor.execute(
+                    """
+                    SELECT id, status
+                    FROM app_subscriptions
+                    WHERE user_id = %s
+                      AND status IN ('pending', 'active', 'overdue')
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """,
+                    (user_id,),
+                )
+                existing_subscription = cursor.fetchone()
+                if existing_subscription:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Já existe uma assinatura em andamento ou ativa nesta conta.",
+                    )
+
+                if billing_type == "CREDIT_CARD":
+                    cursor.execute(
+                        """
+                        SELECT checkout_url
+                        FROM app_billing_checkouts
+                        WHERE user_id = %s AND status = 'pending'
+                        ORDER BY created_at DESC
+                        LIMIT 1
+                        """,
+                        (user_id,),
+                    )
+                    existing_checkout = cursor.fetchone()
+                    if existing_checkout:
+                        return {
+                            "ok": True,
+                            "status": "pending",
+                            "billing_type": billing_type,
+                            "checkout_url": existing_checkout[0],
+                            "message": "Você já possui uma contratação aguardando conclusão.",
+                        }
+
+                client = AsaasClient()
+                customer_id = customer[0]
+                from datetime import date, timedelta
+                from zoneinfo import ZoneInfo
+                next_due_date = (
+                    date.today() + timedelta(days=1)
+                ).isoformat()
+
+                if billing_type == "CREDIT_CARD":
+                    external_reference = f"nba-checkout-user-{user_id}-{secrets.token_hex(8)}"
+                    checkout = client.create_checkout(
+                        {
+                            "billingTypes": ["CREDIT_CARD"],
+                            "chargeTypes": ["RECURRENT"],
+                            "minutesToExpire": 1440,
+                            "externalReference": external_reference,
+                            "customer": customer_id,
+                            "callback": {
+                                "successUrl": f"{origin}/?billing=checkout-return",
+                                "cancelUrl": f"{origin}/?billing=checkout-canceled",
+                                "expiredUrl": f"{origin}/?billing=checkout-expired",
+                            },
+                            "items": [
+                                {
+                                    "name": "NBA Props Analytics",
+                                    "description": "Plano completo - assinatura mensal",
+                                    "quantity": 1,
+                                    "value": PLAN_AMOUNT,
+                                }
+                            ],
+                            "subscription": {
+                                "cycle": "MONTHLY",
+                                "nextDueDate": next_due_date,
+                            },
+                        }
+                    )
+                    checkout_url = (
+                        "https://asaas.com/checkoutSession/show?id="
+                        + checkout["id"]
+                    )
+                    cursor.execute(
+                        """
+                        INSERT INTO app_billing_checkouts
+                            (user_id, provider_checkout_id, external_reference,
+                             status, checkout_url)
+                        VALUES (%s, %s, %s, 'pending', %s)
+                        """,
+                        (user_id, checkout["id"], external_reference, checkout_url),
+                    )
+                    return {
+                        "ok": True,
+                        "status": "pending",
+                        "billing_type": billing_type,
+                        "checkout_url": checkout_url,
+                        "message": "Checkout criado. Conclua o pagamento no ambiente seguro do Asaas.",
+                    }
+
+                # Reserve a local pending subscription before the provider call.
+                # This prevents double-clicks from creating duplicate recurring plans.
+                cursor.execute(
+                    """
+                    INSERT INTO app_subscriptions
+                        (user_id, plan_code, billing_type, amount, cycle, status, next_due_date)
+                    VALUES (%s, %s, 'BOLETO', %s, 'MONTHLY', 'pending', %s)
+                    RETURNING id
+                    """,
+                    (user_id, PLAN_CODE, PLAN_AMOUNT, next_due_date),
+                )
+                local_subscription_id = cursor.fetchone()[0]
+                try:
+                    subscription = client.create_subscription(
+                        {
+                            "customer": customer_id,
+                            "billingType": "BOLETO",
+                            "value": PLAN_AMOUNT,
+                            "nextDueDate": next_due_date,
+                            "cycle": "MONTHLY",
+                            "description": PLAN_DESCRIPTION,
+                            "externalReference": f"nba-subscription-{local_subscription_id}",
+                        }
+                    )
+                except Exception:
+                    cursor.execute(
+                        """
+                        UPDATE app_subscriptions
+                        SET status = 'creation_error', updated_at = NOW()
+                        WHERE id = %s
+                        """,
+                        (local_subscription_id,),
+                    )
+                    raise
+                cursor.execute(
+                    """
+                    UPDATE app_subscriptions
+                    SET provider_subscription_id = %s,
+                        status = 'pending',
+                        updated_at = NOW()
+                    WHERE id = %s
+                    """,
+                    (subscription["id"], local_subscription_id),
+                )
+                return {
+                    "ok": True,
+                    "status": "pending",
+                    "billing_type": billing_type,
+                    "subscription_id": subscription["id"],
+                    "message": "Assinatura mensal criada. A primeira cobrança será disponibilizada pelo Asaas; o acesso será liberado somente após a confirmação do pagamento.",
+                }
+    except HTTPException:
+        raise
+    except AsaasConfigurationError:
+        raise HTTPException(
+            status_code=503, detail="Configuração do Asaas incompleta."
+        ) from None
+    except AsaasAPIError:
+        raise HTTPException(
+            status_code=502, detail="Não foi possível iniciar a contratação no Asaas."
+        ) from None
+    except Exception:
+        raise HTTPException(
+            status_code=503, detail="Não foi possível iniciar a contratação agora."
+        ) from None
+    finally:
+        if client is not None:
+            client.close()
+
+
 class BillingCustomerProfile(BaseModel):
     name: str = Field(min_length=3, max_length=100)
     cpf: str = Field(min_length=11, max_length=14)
