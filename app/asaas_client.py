@@ -161,5 +161,23 @@ class AsaasClient:
             raise AsaasAPIError(200, "Asaas returned an unexpected payment list")
         return [item for item in payments if isinstance(item, dict)]
 
+    def list_subscription_payments(self, subscription_id: str) -> list[dict[str, Any]]:
+        """List payments already generated for a subscription."""
+        from urllib.parse import quote
+        result = self.request(
+            "GET", f"subscriptions/{quote(subscription_id, safe='')}/payments"
+        )
+        payments = result.get("data") or []
+        if not isinstance(payments, list):
+            raise AsaasAPIError(200, "Asaas returned an unexpected payment list")
+        return [item for item in payments if isinstance(item, dict)]
+
+    def get_payment_pix_qr_code(self, payment_id: str) -> dict[str, Any]:
+        """Retrieve the dynamic Pix QR Code associated with a payment."""
+        from urllib.parse import quote
+        return self.request(
+            "GET", f"payments/{quote(payment_id, safe='')}/pixQrCode"
+        )
+
     def close(self) -> None:
         self.session.close()
