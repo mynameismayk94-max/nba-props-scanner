@@ -117,19 +117,19 @@ def create_billing_checkout(payload: BillingCheckoutRequest, request: Request):
                         detail="Já existe uma assinatura em andamento ou ativa nesta conta.",
                     )
 
-                if billing_type == "CREDIT_CARD":
-                    cursor.execute(
-                        """
-                        SELECT checkout_url
-                        FROM app_billing_checkouts
-                        WHERE user_id = %s AND status = 'pending'
-                        ORDER BY created_at DESC
-                        LIMIT 1
-                        """,
-                        (user_id,),
-                    )
-                    existing_checkout = cursor.fetchone()
-                    if existing_checkout:
+                cursor.execute(
+                    """
+                    SELECT checkout_url
+                    FROM app_billing_checkouts
+                    WHERE user_id = %s AND status = 'pending'
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """,
+                    (user_id,),
+                )
+                existing_checkout = cursor.fetchone()
+                if existing_checkout:
+                    if billing_type == "CREDIT_CARD":
                         return {
                             "ok": True,
                             "status": "pending",
@@ -137,13 +137,18 @@ def create_billing_checkout(payload: BillingCheckoutRequest, request: Request):
                             "checkout_url": existing_checkout[0],
                             "message": "Você já possui uma contratação aguardando conclusão.",
                         }
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Já existe um checkout aguardando conclusão nesta conta. Finalize ou aguarde a expiração antes de escolher outra forma de pagamento.",
+                    )
 
                 client = AsaasClient()
                 customer_id = customer[0]
-                from datetime import date, timedelta
+                from datetime import datetime, timedelta
                 from zoneinfo import ZoneInfo
                 next_due_date = (
-                    date.today() + timedelta(days=1)
+                    datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+                    + timedelta(days=1)
                 ).isoformat()
 
                 if billing_type == "CREDIT_CARD":
