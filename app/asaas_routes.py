@@ -1,8 +1,7 @@
-"""Admin-only, read-only Asaas connectivity check."""
+"""Asaas connectivity diagnostics and authenticated billing-customer routes."""
 from __future__ import annotations
 
 import os
-import re
 import secrets
 
 import psycopg
@@ -115,9 +114,9 @@ def register_billing_customer(
     phone = _only_digits(profile.phone)
     if len(name) < 3:
         raise HTTPException(status_code=422, detail="Informe seu nome completo.")
-    if not re.fullmatch(r"[0-9.\\-\\s]+", profile.cpf):
+    if not all(character.isdigit() or character in " .-" for character in profile.cpf):
         raise HTTPException(status_code=422, detail="CPF inválido.")
-    if not re.fullmatch(r"[0-9()+.\\-\\s]+", profile.phone):
+    if not all(character.isdigit() or character in " ()+.-" for character in profile.phone):
         raise HTTPException(status_code=422, detail="Telefone inválido. Informe DDD e número.")
     if not _valid_cpf(cpf):
         raise HTTPException(status_code=422, detail="CPF inválido.")
@@ -133,7 +132,7 @@ def register_billing_customer(
         with _get_database_connection() as connection:
             with connection.cursor() as cursor:
                 # Serialize requests for the same user to avoid duplicate customers.
-                cursor.execute("SELECT pg_advisory_xact_lock(%s)", (user_id,))
+                cursor.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (user_id,))
                 cursor.execute(
                     """
                     SELECT provider_customer_id
