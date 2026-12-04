@@ -1,6 +1,7 @@
 """Asaas connectivity diagnostics and authenticated billing-customer routes."""
 from __future__ import annotations
 
+import json
 import os
 import secrets
 
@@ -58,6 +59,95 @@ def check_asaas_connection(x_admin_key: str | None = Header(default=None)):
     finally:
         if client is not None:
             client.close()
+
+
+@router.post("/webhooks/asaas")
+async def receive_asaas_webhook(request: Request):
+    """Authenticate and durably enqueue Asaas events; business processing is separate."""
+    configured_token = os.getenv("ASAAS_WEBHOOK_TOKEN", "")
+    if (
+        len(configured_token) < 32
+        or len(configured_token) > 255
+        or any(character.isspace() for character in configured_token)
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail="Webhook do Asaas não está configurado corretamente.",
+        )
+
+    received_token = request.headers.get("asaas-access-token", "")
+    if not received_token or not secrets.compare_digest(
+        received_token, configured_token
+    ):
+        raise HTTPException(status_code=401, detail="Notificação não autorizada.")
+
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > 262144:
+                raise HTTPException(status_code=413, detail="Notificação muito grande.")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Cabeçalho inválido.") from None
+
+    raw_body = await request.body()
+    if len(raw_body) > 262144:
+        raise HTTPException(status_code=413, detail="Notificação muito grande.")
+    try:
+        payload = json.loads(raw_body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise HTTPException(status_code=400, detail="JSON inválido.") from None
+
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Formato de notificação inválido.")
+    event_id = payload.get("id")
+    event_type = payload.get("event")
+    if (
+        not isinstance(event_id, str)
+        or not event_id.strip()
+        or len(event_id) > 255
+        or not isinstance(event_type, str)
+        or not event_type.strip()
+        or len(event_type) > 100
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Identificador ou tipo de evento inválido.",
+        )
+
+    try:
+        with _get_database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO app_asaas_webhook_events
+                        (provider_event_id, event_type, payload, processing_status)
+                    VALUES (%s, %s, %s::jsonb, 'pending')
+                    ON CONFLICT (provider_event_id) DO NOTHING
+                    RETURNING id
+                    """,
+                    (
+                        event_id.strip(),
+                        event_type.strip(),
+                        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+                    ),
+                )
+                inserted = cursor.fetchone() is not None
+        return {
+            "ok": True,
+            "received": True,
+            "duplicate": not inserted,
+            "message": (
+                "Evento recebido e armazenado para processamento."
+                if inserted
+                else "Evento duplicado reconhecido; nenhum processamento repetido."
+            ),
+        }
+    except Exception:
+        # Do not acknowledge an event that was not durably persisted.
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível registrar a notificação agora.",
+        ) from None
 
 
 class BillingCheckoutRequest(BaseModel):
