@@ -98,6 +98,40 @@ def _validate_billing_origin(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Origem não autorizada.")
 
 
+@router.get("/billing/customer/status")
+def billing_customer_status(request: Request):
+    """Return whether the authenticated user already has an Asaas customer link."""
+    user = getattr(request.state, "customer", None)
+    if not user or not user.get("id"):
+        raise HTTPException(status_code=401, detail="Entre na sua conta para continuar.")
+    try:
+        with _get_database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT 1
+                    FROM app_billing_customers
+                    WHERE user_id = %s AND provider = 'asaas'
+                    LIMIT 1
+                    """,
+                    (int(user["id"]),),
+                )
+                registered = cursor.fetchone() is not None
+        return {
+            "ok": True,
+            "registered": registered,
+            "message": (
+                "Cadastro financeiro já vinculado à sua conta."
+                if registered else "Cadastro financeiro ainda não realizado."
+            ),
+        }
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível consultar o cadastro financeiro agora.",
+        ) from None
+
+
 @router.post("/billing/customer")
 def register_billing_customer(
     profile: BillingCustomerProfile,
