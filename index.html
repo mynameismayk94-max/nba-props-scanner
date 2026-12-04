@@ -469,6 +469,10 @@
   .auth-field:focus { border-color: #10b981; box-shadow: 0 0 0 2px rgba(16,185,129,.12); }
   .auth-primary { width: 100%; background: #059669; color: white; border-radius: 9px; padding: 11px 14px; font-size: 13px; font-weight: 800; }
   .auth-primary:hover { background: #047857; }
+  .auth-primary:disabled { background: #065f46; color: #d1fae5; cursor: wait; opacity: .96; }
+  .auth-primary.is-loading { display: inline-flex; align-items: center; justify-content: center; gap: 9px; }
+  .auth-primary.is-loading::before { content: ''; width: 13px; height: 13px; flex: 0 0 13px; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: auth-button-spin .7s linear infinite; }
+  @keyframes auth-button-spin { to { transform: rotate(360deg); } }
   .auth-link { color: #6ee7b7; font-size: 11px; cursor: pointer; }
   .auth-password-wrap { position: relative; }
   .auth-password-wrap .auth-field { padding-right: 48px; }
@@ -2773,49 +2777,60 @@ if (contextRankingWrap) {
   document.querySelectorAll('[data-auth-view]').forEach(button =>
     button.addEventListener('click', () => showView(button.dataset.authView))
   );
-  document.getElementById('customer-login-form').addEventListener('submit', async event => {
+  const handleAuthSubmit = async (form, event, loadingLabel, action) => {
     event.preventDefault();
-    const data = Object.fromEntries(new FormData(event.currentTarget));
+    if (form.dataset.submitting === 'true') return;
+    const submit = form.querySelector('button[type="submit"]');
+    if (!submit) return;
+    const originalLabel = submit.textContent;
+    form.dataset.submitting = 'true';
+    submit.disabled = true;
+    submit.classList.add('is-loading');
+    submit.setAttribute('aria-busy', 'true');
+    submit.textContent = loadingLabel;
     try {
-      await request('/auth/login', data);
-      const sessionResponse = await fetch('/auth/me', {credentials:'same-origin'});
-      if (!sessionResponse.ok) throw new Error('Login realizado, mas não foi possível validar a sessão. Tente novamente.');
-      const session = await sessionResponse.json();
-      document.getElementById('customer-account-email').textContent = session.user.email;
-      document.body.classList.add('customer-authenticated');
-      await refreshBillingOnboarding();
-      gate.style.display = 'none';
-      document.body.classList.remove('auth-initializing');
-      document.documentElement.classList.remove('auth-initializing');
-      requestAnimationFrame(() => window.scrollTo(0, 0));
-    } catch(error) { message(error.message, true); }
-  });
-  document.getElementById('customer-register-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    const data = Object.fromEntries(new FormData(event.currentTarget));
-    try {
-      const result = await request('/auth/register', data);
-      message(result.message || 'Confira sua caixa de entrada.');
-    } catch(error) { message(error.message, true); }
-  });
-  document.getElementById('customer-reset-request-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    const data = Object.fromEntries(new FormData(event.currentTarget));
-    try {
-      const result = await request('/auth/password-reset/request', data);
-      message(result.message || 'Confira seu e-mail.');
-    } catch(error) { message(error.message, true); }
-  });
-  document.getElementById('customer-reset-confirm-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    const password = new FormData(event.currentTarget).get('password');
-    try {
-      const result = await request('/auth/password-reset/confirm', {token:resetToken,password});
-      history.replaceState({}, '', location.pathname);
-      showView('login');
-      message(result.message || 'Senha atualizada. Entre novamente.');
-    } catch(error) { message(error.message, true); }
-  });
+      await action(form);
+    } catch(error) {
+      message(error.message, true);
+    } finally {
+      form.dataset.submitting = 'false';
+      submit.disabled = false;
+      submit.classList.remove('is-loading');
+      submit.removeAttribute('aria-busy');
+      submit.textContent = originalLabel;
+    }
+  };
+  document.getElementById('customer-login-form').addEventListener('submit', event => handleAuthSubmit(event.currentTarget, event, 'Entrando...', async form => {
+    const data = Object.fromEntries(new FormData(form));
+    await request('/auth/login', data);
+    const sessionResponse = await fetch('/auth/me', {credentials:'same-origin'});
+    if (!sessionResponse.ok) throw new Error('Login realizado, mas não foi possível validar a sessão. Tente novamente.');
+    const session = await sessionResponse.json();
+    document.getElementById('customer-account-email').textContent = session.user.email;
+    document.body.classList.add('customer-authenticated');
+    await refreshBillingOnboarding();
+    gate.style.display = 'none';
+    document.body.classList.remove('auth-initializing');
+    document.documentElement.classList.remove('auth-initializing');
+    requestAnimationFrame(() => window.scrollTo(0, 0));
+  }));
+  document.getElementById('customer-register-form').addEventListener('submit', event => handleAuthSubmit(event.currentTarget, event, 'Criando conta...', async form => {
+    const data = Object.fromEntries(new FormData(form));
+    const result = await request('/auth/register', data);
+    message(result.message || 'Confira sua caixa de entrada.');
+  }));
+  document.getElementById('customer-reset-request-form').addEventListener('submit', event => handleAuthSubmit(event.currentTarget, event, 'Enviando...', async form => {
+    const data = Object.fromEntries(new FormData(form));
+    const result = await request('/auth/password-reset/request', data);
+    message(result.message || 'Confira seu e-mail.');
+  }));
+  document.getElementById('customer-reset-confirm-form').addEventListener('submit', event => handleAuthSubmit(event.currentTarget, event, 'Atualizando...', async form => {
+    const password = new FormData(form).get('password');
+    const result = await request('/auth/password-reset/confirm', {token:resetToken,password});
+    history.replaceState({}, '', location.pathname);
+    showView('login');
+    message(result.message || 'Senha atualizada. Entre novamente.');
+  }));
   document.getElementById('customer-auth-close').addEventListener('click', () => {
     if (!document.body.classList.contains('auth-required')) gate.style.display = 'none';
   });
