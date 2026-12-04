@@ -397,6 +397,125 @@ def billing_customer_status(request: Request):
         ) from None
 
 
+@router.get("/billing/account/diagnostic")
+def billing_account_diagnostic(request: Request):
+    """Read-only billing status for the authenticated account; never calls Asaas."""
+    user = getattr(request.state, "customer", None)
+    if not user or not user.get("id"):
+        raise HTTPException(status_code=401, detail="Entre na sua conta para continuar.")
+
+    user_id = int(user["id"])
+    try:
+        with _get_database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT status, billing_type, amount, cycle,
+                           next_due_date, created_at, updated_at, canceled_at
+                    FROM app_subscriptions
+                    WHERE user_id = %s
+                    ORDER BY created_at DESC
+                    LIMIT 10
+                    """,
+                    (user_id,),
+                )
+                subscriptions = [
+                    {
+                        "status": row[0],
+                        "billing_type": row[1],
+                        "amount": str(row[2]) if row[2] is not None else None,
+                        "cycle": row[3],
+                        "next_due_date": row[4].isoformat() if row[4] else None,
+                        "created_at": row[5].isoformat() if row[5] else None,
+                        "updated_at": row[6].isoformat() if row[6] else None,
+                        "canceled_at": row[7].isoformat() if row[7] else None,
+                    }
+                    for row in cursor.fetchall()
+                ]
+
+                cursor.execute(
+                    """
+                    SELECT status, expires_at, created_at, updated_at
+                    FROM app_billing_checkouts
+                    WHERE user_id = %s
+                    ORDER BY created_at DESC
+                    LIMIT 10
+                    """,
+                    (user_id,),
+                )
+                checkouts = [
+                    {
+                        "status": row[0],
+                        "expires_at": row[1].isoformat() if row[1] else None,
+                        "created_at": row[2].isoformat() if row[2] else None,
+                        "updated_at": row[3].isoformat() if row[3] else None,
+                    }
+                    for row in cursor.fetchall()
+                ]
+
+                cursor.execute(
+                    """
+                    SELECT status, billing_type, amount, due_date,
+                           confirmed_at, received_at, created_at
+                    FROM app_payments
+                    WHERE user_id = %s
+                    ORDER BY created_at DESC
+                    LIMIT 10
+                    """,
+                    (user_id,),
+                )
+                payments = [
+                    {
+                        "status": row[0],
+                        "billing_type": row[1],
+                        "amount": str(row[2]) if row[2] is not None else None,
+                        "due_date": row[3].isoformat() if row[3] else None,
+                        "confirmed_at": row[4].isoformat() if row[4] else None,
+                        "received_at": row[5].isoformat() if row[5] else None,
+                        "created_at": row[6].isoformat() if row[6] else None,
+                    }
+                    for row in cursor.fetchall()
+                ]
+
+                cursor.execute(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1 FROM app_billing_customers
+                        WHERE user_id = %s AND provider = 'asaas'
+                    )
+                    """,
+                    (user_id,),
+                )
+                customer_registered = bool(cursor.fetchone()[0])
+
+        blocking_subscriptions = [
+            item for item in subscriptions
+            if item["status"] in {"pending", "active", "overdue"}
+        ]
+        pending_checkouts = [
+            item for item in checkouts if item["status"] == "pending"
+        ]
+        return {
+            "ok": True,
+            "read_only": True,
+            "provider_customer_registered": customer_registered,
+            "subscription_count_returned": len(subscriptions),
+            "blocking_subscription_count": len(blocking_subscriptions),
+            "pending_checkout_count": len(pending_checkouts),
+            "subscriptions": subscriptions,
+            "checkouts": checkouts,
+            "payments": payments,
+            "message": "Consulta somente leitura. Nenhum dado financeiro foi alterado.",
+        }
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível consultar o estado financeiro da conta agora.",
+        ) from None
+
+
 @router.post("/billing/customer")
 def register_billing_customer(
     profile: BillingCustomerProfile,
