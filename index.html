@@ -629,7 +629,13 @@
     </div>
     <div id="billing-profile-complete" class="hidden rounded-lg border border-emerald-800 bg-emerald-950/30 p-3">
       <div class="text-emerald-300 text-sm font-bold">Cadastro financeiro concluído</div>
-      <p class="text-gray-300 text-xs mt-1 leading-relaxed">Seus dados já estão vinculados à sua conta. A próxima etapa será escolher a forma de pagamento e contratar o plano. O cadastro, sozinho, ainda não ativa uma assinatura.</p>
+      <p class="text-gray-300 text-xs mt-1 leading-relaxed">Plano completo NBA Props Analytics por <strong>R$ 34,90/mês</strong>. Escolha como deseja contratar. O acesso só será ativado após confirmação do pagamento.</p>
+      <div id="billing-plan-actions" class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4">
+        <button type="button" id="billing-pay-card" class="rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold px-4 py-3">Cartão de crédito · recorrência mensal</button>
+        <button type="button" id="billing-pay-boleto" class="rounded-lg border border-emerald-700 text-emerald-200 hover:bg-emerald-950 text-xs font-extrabold px-4 py-3">Boleto mensal</button>
+      </div>
+      <p id="billing-checkout-status" class="text-gray-300 text-xs mt-3 leading-relaxed" role="status" aria-live="polite"></p>
+      <a id="billing-checkout-link" class="hidden text-emerald-300 text-xs underline break-all mt-2" target="_blank" rel="noopener noreferrer">Abrir pagamento seguro no Asaas</a>
     </div>
     <form id="billing-profile-form" class="space-y-3">
       <p class="text-gray-300 text-xs leading-relaxed">Para prosseguir com a contratação, conclua este cadastro financeiro. Informe os dados do titular que serão enviados ao Asaas.</p>
@@ -2892,8 +2898,43 @@ if (contextRankingWrap) {
     billingForm.classList.add('hidden');
     billingComplete.classList.remove('hidden');
     document.getElementById('billing-profile-title').textContent = 'Minha assinatura';
-    billingMessage('Seu cadastro financeiro está concluído. A contratação do plano e a escolha da forma de pagamento estarão disponíveis em breve.');
+    billingMessage('Escolha uma forma de pagamento para iniciar a contratação.');
   };
+  const startBillingCheckout = async billingType => {
+    const status = document.getElementById('billing-checkout-status');
+    const link = document.getElementById('billing-checkout-link');
+    const buttons = [
+      document.getElementById('billing-pay-card'),
+      document.getElementById('billing-pay-boleto')
+    ];
+    buttons.forEach(button => { button.disabled = true; button.classList.add('opacity-60'); });
+    link.classList.add('hidden');
+    status.textContent = 'Preparando sua contratação...';
+    try {
+      const response = await fetch('/billing/checkout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({billing_type: billingType})
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || 'Não foi possível iniciar a contratação.');
+      if (result.checkout_url) {
+        link.href = result.checkout_url;
+        link.classList.remove('hidden');
+        status.textContent = 'Checkout criado. Abra o ambiente seguro do Asaas e conclua o pagamento. O retorno ao site não ativa o plano sem confirmação financeira.';
+        window.open(result.checkout_url, '_blank', 'noopener');
+      } else {
+        status.textContent = result.message || 'Contratação iniciada. Aguardando a primeira cobrança do Asaas.';
+      }
+    } catch(error) {
+      status.textContent = error.message;
+    } finally {
+      buttons.forEach(button => { button.disabled = false; button.classList.remove('opacity-60'); });
+    }
+  };
+  document.getElementById('billing-pay-card').addEventListener('click', () => startBillingCheckout('CREDIT_CARD'));
+  document.getElementById('billing-pay-boleto').addEventListener('click', () => startBillingCheckout('BOLETO'));
   const refreshBillingOnboarding = async () => {
     if (!document.body.classList.contains('customer-authenticated')) {
       billingNotice.classList.add('hidden');
