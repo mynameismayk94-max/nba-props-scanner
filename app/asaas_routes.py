@@ -239,12 +239,65 @@ def create_billing_checkout(payload: BillingCheckoutRequest, request: Request):
                     """,
                     (subscription["id"], local_subscription_id),
                 )
+                payment_details = None
+                try:
+                    generated_payments = client.list_subscription_payments(subscription["id"])
+                    if generated_payments:
+                        payment = generated_payments[0]
+                        pix_details = None
+                        try:
+                            pix_details = client.get_payment_pix_qr_code(payment["id"])
+                        except AsaasAPIError:
+                            # Some boleto payments may not expose Pix immediately.
+                            pix_details = None
+                        cursor.execute(
+                            """
+                            INSERT INTO app_payments
+                                (subscription_id, user_id, provider_payment_id,
+                                 external_reference, billing_type, amount, status,
+                                 due_date, invoice_url, bank_slip_url,
+                                 pix_copy_paste, pix_qr_code_image, pix_expires_at)
+                            VALUES (%s, %s, %s, %s, 'BOLETO', %s, %s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (provider_payment_id) DO NOTHING
+                            """,
+                            (
+                                local_subscription_id,
+                                user_id,
+                                payment.get("id"),
+                                payment.get("externalReference"),
+                                payment.get("value") or PLAN_AMOUNT,
+                                payment.get("status") or "PENDING",
+                                payment.get("dueDate"),
+                                payment.get("invoiceUrl"),
+                                payment.get("bankSlipUrl"),
+                                (pix_details or {}).get("payload"),
+                                (pix_details or {}).get("encodedImage"),
+                                (pix_details or {}).get("expirationDate"),
+                            ),
+                        )
+                        payment_details = {
+                            "due_date": payment.get("dueDate"),
+                            "invoice_url": payment.get("invoiceUrl"),
+                            "bank_slip_url": payment.get("bankSlipUrl"),
+                            "pix_copy_paste": (pix_details or {}).get("payload"),
+                            "pix_qr_code_image": (pix_details or {}).get("encodedImage"),
+                            "pix_expires_at": (pix_details or {}).get("expirationDate"),
+                        }
+                except AsaasAPIError:
+                    # Subscription creation is durable; payment can arrive later via webhook.
+                    payment_details = None
+
                 return {
                     "ok": True,
                     "status": "pending",
                     "billing_type": billing_type,
                     "subscription_id": subscription["id"],
-                    "message": "Assinatura mensal criada. A primeira cobrança será disponibilizada pelo Asaas; o acesso será liberado somente após a confirmação do pagamento.",
+                    "payment": payment_details,
+                    "message": (
+                        "Assinatura mensal criada. A cobrança já está disponível para pagamento."
+                        if payment_details else
+                        "Assinatura mensal criada. Aguardando a geração da primeira cobrança pelo Asaas."
+                    ),
                 }
     except HTTPException:
         raise
