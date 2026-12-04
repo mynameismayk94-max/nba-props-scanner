@@ -27,6 +27,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth import (AuthError, InvalidCredentials, EmailAlreadyRegistered, authenticate_user, create_session, create_user, create_email_token, consume_email_token, mark_email_verified, update_user_password, initialize_auth_tables, resolve_session, revoke_session)
+from app.billing import initialize_billing_tables
 
 from app.teammate_context import (
     build_candidate_teammate_context,
@@ -777,9 +778,10 @@ def startup_database():
         try:
             with get_database_connection() as connection:
                 initialize_auth_tables(connection)
-            logger.info("Estrutura de autenticação de clientes disponível.")
+                initialize_billing_tables(connection)
+            logger.info("Estruturas de autenticação e faturamento disponíveis.")
         except Exception:
-            logger.exception("Não foi possível inicializar as tabelas de autenticação.")
+            logger.exception("Não foi possível inicializar as estruturas de autenticação/faturamento.")
 
 
 class AuthCredentials(BaseModel):
