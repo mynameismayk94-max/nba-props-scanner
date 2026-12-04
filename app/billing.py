@@ -1,0 +1,122 @@
+"""Billing persistence primitives for Asaas.
+
+This module owns only billing tables. It deliberately does not call Asaas,
+create charges, grant access, or modify Scanner/audit data.
+"""
+from __future__ import annotations
+
+
+def initialize_billing_tables(connection) -> None:
+    """Create billing-owned tables idempotently.
+
+    The caller owns the database transaction and should invoke this only after
+    the authentication tables exist, because billing records reference app_users.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS app_billing_customers (
+                id BIGSERIAL PRIMARY KEY,
+                user_id BIGINT NOT NULL UNIQUE
+                    REFERENCES app_users(id) ON DELETE CASCADE,
+                provider TEXT NOT NULL DEFAULT 'asaas'
+                    CHECK (provider = 'asaas'),
+                provider_customer_id TEXT NOT NULL UNIQUE,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """
+        )
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS app_subscriptions (
+                id BIGSERIAL PRIMARY KEY,
+                user_id BIGINT NOT NULL
+                    REFERENCES app_users(id) ON DELETE CASCADE,
+                provider TEXT NOT NULL DEFAULT 'asaas'
+                    CHECK (provider = 'asaas'),
+                provider_subscription_id TEXT UNIQUE,
+                plan_code TEXT NOT NULL,
+                billing_type TEXT NOT NULL
+                    CHECK (billing_type IN ('CREDIT_CARD', 'BOLETO')),
+                amount NUMERIC(10, 2) NOT NULL CHECK (amount > 0),
+                currency TEXT NOT NULL DEFAULT 'BRL',
+                cycle TEXT NOT NULL DEFAULT 'MONTHLY'
+                    CHECK (cycle = 'MONTHLY'),
+                status TEXT NOT NULL DEFAULT 'pending',
+                next_due_date DATE,
+                canceled_at TIMESTAMPTZ,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """
+        )
+        cursor.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_app_subscriptions_user_status
+            ON app_subscriptions (user_id, status)
+            """
+        )
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS app_payments (
+                id BIGSERIAL PRIMARY KEY,
+                subscription_id BIGINT NOT NULL
+                    REFERENCES app_subscriptions(id) ON DELETE CASCADE,
+                user_id BIGINT NOT NULL
+                    REFERENCES app_users(id) ON DELETE CASCADE,
+                provider TEXT NOT NULL DEFAULT 'asaas'
+                    CHECK (provider = 'asaas'),
+                provider_payment_id TEXT NOT NULL UNIQUE,
+                external_reference TEXT UNIQUE,
+                billing_type TEXT NOT NULL
+                    CHECK (billing_type IN ('CREDIT_CARD', 'BOLETO')),
+                amount NUMERIC(10, 2) NOT NULL CHECK (amount > 0),
+                status TEXT NOT NULL DEFAULT 'pending',
+                due_date DATE,
+                confirmed_at TIMESTAMPTZ,
+                received_at TIMESTAMPTZ,
+                invoice_url TEXT,
+                bank_slip_url TEXT,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """
+        )
+        cursor.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_app_payments_user_status
+            ON app_payments (user_id, status)
+            """
+        )
+        cursor.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_app_payments_subscription_due
+            ON app_payments (subscription_id, due_date)
+            """
+        )
+
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS app_asaas_webhook_events (
+                id BIGSERIAL PRIMARY KEY,
+                provider_event_id TEXT NOT NULL UNIQUE,
+                event_type TEXT NOT NULL,
+                payload JSONB NOT NULL,
+                processing_status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (processing_status IN ('pending', 'processed', 'failed')),
+                attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+                received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                processed_at TIMESTAMPTZ,
+                last_error TEXT
+            )
+            """
+        )
+        cursor.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_app_asaas_webhook_events_status
+            ON app_asaas_webhook_events (processing_status, received_at)
+            """
+        )
