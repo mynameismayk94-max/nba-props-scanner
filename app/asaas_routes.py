@@ -146,10 +146,12 @@ def create_billing_checkout(payload: BillingCheckoutRequest, request: Request):
                 customer_id = customer[0]
                 from datetime import datetime, timedelta
                 from zoneinfo import ZoneInfo
-                next_due_date = (
+                next_due_day = (
                     datetime.now(ZoneInfo("America/Sao_Paulo")).date()
                     + timedelta(days=1)
-                ).isoformat()
+                )
+                next_due_date = next_due_day.isoformat()
+                checkout_next_due_date = f"{next_due_date} 12:00:00"
 
                 if billing_type == "CREDIT_CARD":
                     external_reference = f"nba-checkout-user-{user_id}-{secrets.token_hex(8)}"
@@ -175,7 +177,7 @@ def create_billing_checkout(payload: BillingCheckoutRequest, request: Request):
                             ],
                             "subscription": {
                                 "cycle": "MONTHLY",
-                                "nextDueDate": next_due_date,
+                                "nextDueDate": checkout_next_due_date,
                             },
                         }
                     )
