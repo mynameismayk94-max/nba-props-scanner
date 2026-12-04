@@ -169,6 +169,18 @@ class AsaasClient:
             raise AsaasAPIError(200, "Asaas did not return a customer identifier")
         return result
 
+    def update_customer(
+        self, customer_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Update an existing customer profile; this does not create a charge."""
+        from urllib.parse import quote
+        result = self.request(
+            "PUT", f"customers/{quote(customer_id, safe='')}", payload
+        )
+        if not result.get("id"):
+            raise AsaasAPIError(200, "Asaas did not return a customer identifier")
+        return result
+
     def create_checkout(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Create a hosted checkout; creation never confirms payment."""
         result = self.request("POST", "checkouts", payload)

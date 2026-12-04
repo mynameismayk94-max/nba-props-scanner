@@ -329,6 +329,11 @@ class BillingCustomerProfile(BaseModel):
     name: str = Field(min_length=3, max_length=100)
     cpf: str = Field(min_length=11, max_length=14)
     phone: str = Field(min_length=10, max_length=16)
+    address: str = Field(min_length=3, max_length=150)
+    addressNumber: str = Field(min_length=1, max_length=20)
+    postalCode: str = Field(min_length=8, max_length=9)
+    province: str = Field(min_length=2, max_length=100)
+    city: str = Field(min_length=2, max_length=100)
 
 
 def _only_digits(value: str) -> str:
@@ -791,6 +796,11 @@ def register_billing_customer(
     name = " ".join(profile.name.split())
     cpf = _only_digits(profile.cpf)
     phone = _only_digits(profile.phone)
+    address = " ".join(profile.address.split())
+    address_number = " ".join(profile.addressNumber.split())
+    postal_code = _only_digits(profile.postalCode)
+    province = " ".join(profile.province.split())
+    city = " ".join(profile.city.split())
     if len(name) < 3:
         raise HTTPException(status_code=422, detail="Informe seu nome completo.")
     if not all(character.isdigit() or character in " .-" for character in profile.cpf):
@@ -801,6 +811,12 @@ def register_billing_customer(
         raise HTTPException(status_code=422, detail="CPF inválido.")
     if len(phone) not in (10, 11):
         raise HTTPException(status_code=422, detail="Telefone inválido. Informe DDD e número.")
+    if len(address) < 3 or not address_number:
+        raise HTTPException(status_code=422, detail="Informe o endereço e o número.")
+    if len(postal_code) != 8:
+        raise HTTPException(status_code=422, detail="CEP inválido. Informe os 8 dígitos.")
+    if len(province) < 2 or len(city) < 2:
+        raise HTTPException(status_code=422, detail="Informe bairro e cidade.")
 
     client = None
     try:
@@ -820,30 +836,37 @@ def register_billing_customer(
                     """,
                     (user_id,),
                 )
-                existing = cursor.fetchone()
+                profile_payload = {
+                    "name": name,
+                    "cpfCnpj": cpf,
+                    "email": user["email"],
+                    "mobilePhone": phone,
+                    "address": address,
+                    "addressNumber": address_number,
+                    "postalCode": postal_code,
+                    "province": province,
+                    "city": city,
+                    "externalReference": external_reference,
+                }
                 if existing:
-                    return {
-                        "ok": True,
-                        "status": "already_registered",
-                        "customer_id": existing[0],
-                        "message": "Cadastro financeiro já vinculado à sua conta.",
-                    }
-
-                asaas_customer = client.find_customer_by_external_reference(
-                    external_reference
-                )
-                if not asaas_customer:
-                    asaas_customer = client.create_customer(
-                        {
-                            "name": name,
-                            "cpfCnpj": cpf,
-                            "email": user["email"],
-                            "mobilePhone": phone,
-                            "externalReference": external_reference,
-                        }
+                    customer_id = existing[0]
+                    asaas_customer = client.update_customer(
+                        customer_id, profile_payload
                     )
-
-                customer_id = asaas_customer["id"]
+                    registration_status = "updated"
+                else:
+                    asaas_customer = client.find_customer_by_external_reference(
+                        external_reference
+                    )
+                    if asaas_customer:
+                        asaas_customer = client.update_customer(
+                            asaas_customer["id"], profile_payload
+                        )
+                        registration_status = "updated"
+                    else:
+                        asaas_customer = client.create_customer(profile_payload)
+                        registration_status = "created"
+                    customer_id = asaas_customer["id"]
                 cursor.execute(
                     """
                     INSERT INTO app_billing_customers
@@ -870,9 +893,13 @@ def register_billing_customer(
 
         return {
             "ok": True,
-            "status": "created",
+            "status": registration_status,
             "customer_id": saved[0],
-            "message": "Cadastro financeiro criado e vinculado à sua conta.",
+            "message": (
+                "Endereço e dados financeiros atualizados no Asaas."
+                if registration_status == "updated"
+                else "Cadastro financeiro criado e vinculado à sua conta."
+            ),
         }
     except AsaasConfigurationError:
         raise HTTPException(

@@ -630,6 +630,7 @@
     <div id="billing-profile-complete" class="hidden rounded-lg border border-emerald-800 bg-emerald-950/30 p-3">
       <div class="text-emerald-300 text-sm font-bold">Cadastro financeiro concluído</div>
       <p class="text-gray-300 text-xs mt-1 leading-relaxed">Plano completo NBA Props Analytics por <strong>R$ 34,90/mês</strong>. Escolha como deseja contratar. O acesso só será ativado após confirmação do pagamento.</p>
+      <button type="button" id="billing-profile-edit" class="secondary w-full mt-3">Atualizar dados cadastrais</button>
       <div id="billing-plan-actions" class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4">
         <button type="button" id="billing-pay-card" class="rounded-lg border border-gray-600 bg-gray-900 text-gray-200 hover:bg-gray-800 hover:border-gray-500 text-xs font-extrabold px-4 py-3">Cartão de crédito · recorrência mensal</button>
         <button type="button" id="billing-pay-boleto" class="rounded-lg border border-gray-600 bg-gray-900 text-gray-200 hover:bg-gray-800 hover:border-gray-500 text-xs font-extrabold px-4 py-3">Boleto mensal</button>
@@ -650,7 +651,12 @@
       <div><label class="billing-label" for="billing-name">Nome completo</label><input class="billing-field" id="billing-name" name="name" autocomplete="name" minlength="3" maxlength="100" required></div>
       <div><label class="billing-label" for="billing-cpf">CPF</label><input class="billing-field" id="billing-cpf" name="cpf" inputmode="numeric" autocomplete="off" placeholder="Somente números ou com pontuação" minlength="11" maxlength="14" required></div>
       <div><label class="billing-label" for="billing-phone">Telefone com DDD</label><input class="billing-field" id="billing-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(27) 99999-9999" minlength="10" maxlength="16" required></div>
-      <p class="text-gray-400 text-[10px] leading-relaxed">Seus dados são enviados ao Asaas e não são armazenados no banco de dados da plataforma. Importante: concluir este cadastro não gera cobrança, não cria uma assinatura e não libera o acesso ao plano. A contratação e a confirmação do pagamento serão etapas separadas.</p>
+      <div><label class="billing-label" for="billing-address">Endereço (rua/avenida)</label><input class="billing-field" id="billing-address" name="address" autocomplete="street-address" minlength="3" maxlength="150" required></div>
+      <div><label class="billing-label" for="billing-address-number">Número</label><input class="billing-field" id="billing-address-number" name="addressNumber" autocomplete="address-line2" maxlength="20" required></div>
+      <div><label class="billing-label" for="billing-postal-code">CEP</label><input class="billing-field" id="billing-postal-code" name="postalCode" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" minlength="8" maxlength="9" required></div>
+      <div><label class="billing-label" for="billing-province">Bairro</label><input class="billing-field" id="billing-province" name="province" autocomplete="address-level3" minlength="2" maxlength="100" required></div>
+      <div><label class="billing-label" for="billing-city">Cidade</label><input class="billing-field" id="billing-city" name="city" autocomplete="address-level2" minlength="2" maxlength="100" required></div>
+      <p class="text-gray-400 text-[10px] leading-relaxed">Seus dados cadastrais e endereço são enviados ao Asaas e não são armazenados no banco de dados da plataforma. Salvar ou atualizar o cadastro não gera cobrança, não cria uma assinatura e não libera o acesso ao plano. A contratação e a confirmação do pagamento são etapas separadas.</p>
       <button id="billing-profile-submit" type="submit">Salvar cadastro financeiro</button>
     </form>
     <p id="billing-profile-status" class="mt-3" role="status" aria-live="polite"></p>
@@ -3045,6 +3051,13 @@ if (contextRankingWrap) {
     } catch(error) {
       billingMessage(error.message, true);
     }
+  });
+  document.getElementById('billing-profile-edit').addEventListener('click', () => {
+    billingComplete.classList.add('hidden');
+    billingForm.classList.remove('hidden');
+    billingForm.reset();
+    billingMessage('Atualize seus dados e endereço. Nenhuma cobrança será criada nesta etapa.');
+    document.getElementById('billing-profile-title').textContent = 'Atualizar dados cadastrais';
   });
   document.getElementById('billing-profile-close').addEventListener('click', closeBillingModal);
   billingModal.addEventListener('click', event => {
