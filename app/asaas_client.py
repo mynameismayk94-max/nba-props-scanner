@@ -109,8 +109,8 @@ class AsaasClient:
                             description,
                             flags=re.IGNORECASE,
                         )
-                        description = re.sub(r"\b\\d{11}\b", "[redacted-number]", description)
-                        description = re.sub(r"\b\\d{10,13}\b", "[redacted-number]", description)
+                        description = re.sub(r"\b\d{11}\b", "[redacted-number]", description)
+                        description = re.sub(r"\b\d{10,13}\b", "[redacted-number]", description)
                         if code or description:
                             provider_errors.append({"code": code or None, "description": description or None})
             except (ValueError, TypeError):
