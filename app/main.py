@@ -28,6 +28,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth import (AuthError, InvalidCredentials, EmailAlreadyRegistered, authenticate_user, create_session, create_user, create_email_token, consume_email_token, mark_email_verified, update_user_password, initialize_auth_tables, resolve_session, revoke_session)
 from app.billing import initialize_billing_tables
+from app.asaas_routes import router as asaas_router
 
 from app.teammate_context import (
     build_candidate_teammate_context,
@@ -49,6 +50,8 @@ app = FastAPI(
     description="API de triagem estatística NBA via ESPN.",
     version="3.17.0"
 )
+
+app.include_router(asaas_router)
 
 # Rate limit simples e local para a camada HTTP.
 _RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
