@@ -100,6 +100,31 @@ def initialize_billing_tables(connection) -> None:
 
         cursor.execute(
             """
+            CREATE TABLE IF NOT EXISTS app_billing_checkouts (
+                id BIGSERIAL PRIMARY KEY,
+                user_id BIGINT NOT NULL
+                    REFERENCES app_users(id) ON DELETE CASCADE,
+                provider TEXT NOT NULL DEFAULT 'asaas'
+                    CHECK (provider = 'asaas'),
+                provider_checkout_id TEXT NOT NULL UNIQUE,
+                external_reference TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL DEFAULT 'pending',
+                checkout_url TEXT NOT NULL,
+                expires_at TIMESTAMPTZ,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """
+        )
+        cursor.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_app_billing_checkouts_user_status
+            ON app_billing_checkouts (user_id, status, created_at DESC)
+            """
+        )
+
+        cursor.execute(
+            """
             CREATE TABLE IF NOT EXISTS app_asaas_webhook_events (
                 id BIGSERIAL PRIMARY KEY,
                 provider_event_id TEXT NOT NULL UNIQUE,
