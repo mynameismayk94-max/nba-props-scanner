@@ -474,6 +474,11 @@
   .auth-primary.is-loading::before { content: ''; width: 13px; height: 13px; flex: 0 0 13px; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: auth-button-spin .7s linear infinite; }
   @keyframes auth-button-spin { to { transform: rotate(360deg); } }
   .auth-link { color: #6ee7b7; font-size: 11px; cursor: pointer; }
+  .auth-link { -webkit-tap-highlight-color: transparent; }
+  .auth-link:hover { color: #a7f3d0; }
+  .auth-link:active { color: #34d399; }
+  .auth-link:focus { outline: none; }
+  .auth-link:focus-visible { outline: 2px solid #10b981; outline-offset: 4px; border-radius: 3px; box-shadow: 0 0 0 2px rgba(16,185,129,.16); }
   .auth-password-wrap { position: relative; }
   .auth-password-wrap .auth-field { padding-right: 48px; }
   .auth-password-toggle { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 4px; background: transparent; color: #9ca3af; border: 0; }
