@@ -492,6 +492,15 @@
   .auth-close:hover { background: #1f2937; color: #fff; }
   body.auth-required .auth-close { display: none; }
   #customer-account-open { background: #064e3b; border: 1px solid rgba(52,211,153,.3); color: #a7f3d0; white-space: nowrap; }
+  #billing-profile-modal { display: none; position: fixed; inset: 0; z-index: 90; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.72); overflow-y: auto; }
+  #billing-profile-modal.open { display: flex; }
+  .billing-profile-panel { width: 100%; max-width: 460px; max-height: calc(100vh - 32px); overflow-y: auto; background: #111827; border: 1px solid #263244; border-radius: 16px; padding: 20px; box-shadow: 0 24px 80px rgba(0,0,0,.5); }
+  .billing-field { display: block; width: 100%; min-width: 0; background: #090d16; border: 1px solid #374151; color: #f9fafb; border-radius: 8px; padding: 10px 11px; font-size: 13px; outline: none; }
+  .billing-field:focus { border-color: #10b981; box-shadow: 0 0 0 2px rgba(16,185,129,.12); }
+  .billing-label { display: block; margin: 0 0 5px; color: #9ca3af; font-size: 10px; font-weight: 700; }
+  #billing-profile-status { min-height: 18px; font-size: 11px; color: #9ca3af; }
+  #billing-profile-submit { width: 100%; background: #059669; color: white; border-radius: 8px; padding: 10px 14px; font-size: 12px; font-weight: 800; }
+  #billing-profile-submit:disabled { opacity: .55; cursor: wait; }
 </style>
 </head>
 
@@ -569,10 +578,35 @@
     </nav>
     <div id="customer-account-actions">
       <button id="customer-account-open" type="button" class="text-[10px] font-bold rounded-md px-3 py-2">Acessar conta</button>
-      <div id="customer-account-bar"><span id="customer-account-email"></span><button type="button" id="customer-logout">Sair</button></div>
+      <div id="customer-account-bar"><span id="customer-account-email"></span><button type="button" id="customer-billing-open">Minha conta</button><button type="button" id="customer-logout">Sair</button></div>
     </div>
   </div>
 </header>
+
+<div id="billing-profile-modal" role="dialog" aria-modal="true" aria-labelledby="billing-profile-title">
+  <section class="billing-profile-panel">
+    <div class="flex items-start justify-between gap-4 mb-4">
+      <div>
+        <h2 id="billing-profile-title" class="text-white text-base font-extrabold">Minha conta</h2>
+        <p class="text-gray-400 text-[11px] mt-1">Cadastro financeiro para pagamentos futuros.</p>
+      </div>
+      <button type="button" id="billing-profile-close" class="secondary shrink-0" aria-label="Fechar">Fechar</button>
+    </div>
+    <div id="billing-profile-complete" class="hidden rounded-lg border border-emerald-800 bg-emerald-950/30 p-3">
+      <div class="text-emerald-300 text-sm font-bold">Cadastro financeiro concluído</div>
+      <p class="text-gray-400 text-[11px] mt-1">Seus dados já estão vinculados à sua conta. Você não precisa cadastrá-los novamente.</p>
+    </div>
+    <form id="billing-profile-form" class="space-y-3">
+      <p class="text-gray-400 text-[11px]">Informe os dados do titular que serão enviados ao Asaas para criar seu cadastro financeiro.</p>
+      <div><label class="billing-label" for="billing-name">Nome completo</label><input class="billing-field" id="billing-name" name="name" autocomplete="name" minlength="3" maxlength="100" required></div>
+      <div><label class="billing-label" for="billing-cpf">CPF</label><input class="billing-field" id="billing-cpf" name="cpf" inputmode="numeric" autocomplete="off" placeholder="Somente números ou com pontuação" minlength="11" maxlength="14" required></div>
+      <div><label class="billing-label" for="billing-phone">Telefone com DDD</label><input class="billing-field" id="billing-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(27) 99999-9999" minlength="10" maxlength="16" required></div>
+      <p class="text-gray-500 text-[10px] leading-relaxed">Os dados são enviados ao Asaas para o cadastro financeiro e não são armazenados no banco de dados da plataforma. Este cadastro não gera cobrança nem assinatura.</p>
+      <button id="billing-profile-submit" type="submit">Salvar cadastro financeiro</button>
+    </form>
+    <p id="billing-profile-status" class="mt-3" role="status" aria-live="polite"></p>
+  </section>
+</div>
 
 <main class="max-w-7xl mx-auto px-2 sm:px-4 py-3 flex-grow w-full space-y-4">
 
@@ -2788,6 +2822,70 @@ if (contextRankingWrap) {
       showView('login');
       gate.style.display = 'flex';
     } catch(error) { message('Não foi possível validar sua sessão. Tente novamente.', true); gate.style.display = 'flex'; }
+  });
+  const billingModal = document.getElementById('billing-profile-modal');
+  const billingForm = document.getElementById('billing-profile-form');
+  const billingStatus = document.getElementById('billing-profile-status');
+  const billingComplete = document.getElementById('billing-profile-complete');
+  const billingSubmit = document.getElementById('billing-profile-submit');
+  const billingMessage = (text, error=false) => {
+    billingStatus.textContent = text;
+    billingStatus.style.color = error ? '#f87171' : '#9ca3af';
+  };
+  const closeBillingModal = () => billingModal.classList.remove('open');
+  document.getElementById('customer-billing-open').addEventListener('click', async () => {
+    billingModal.classList.add('open');
+    billingForm.classList.remove('hidden');
+    billingComplete.classList.add('hidden');
+    billingStatus.textContent = 'Verificando cadastro financeiro...';
+    try {
+      const response = await fetch('/billing/customer/status', {credentials:'same-origin'});
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || 'Não foi possível consultar seu cadastro.');
+      if (result.registered) {
+        billingForm.classList.add('hidden');
+        billingComplete.classList.remove('hidden');
+        billingMessage(result.message || 'Cadastro financeiro já vinculado à sua conta.');
+      } else {
+        billingMessage('Preencha os dados para concluir seu cadastro financeiro.');
+      }
+    } catch(error) {
+      billingMessage(error.message, true);
+    }
+  });
+  document.getElementById('billing-profile-close').addEventListener('click', closeBillingModal);
+  billingModal.addEventListener('click', event => {
+    if (event.target === billingModal) closeBillingModal();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && billingModal.classList.contains('open')) closeBillingModal();
+  });
+  billingForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!billingForm.reportValidity()) return;
+    const data = Object.fromEntries(new FormData(billingForm));
+    billingSubmit.disabled = true;
+    billingSubmit.textContent = 'Salvando...';
+    billingMessage('Enviando cadastro financeiro ao Asaas...');
+    try {
+      const response = await fetch('/billing/customer', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(data)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || 'Não foi possível concluir o cadastro.');
+      billingForm.reset();
+      billingForm.classList.add('hidden');
+      billingComplete.classList.remove('hidden');
+      billingMessage(result.message || 'Cadastro financeiro concluído.');
+    } catch(error) {
+      billingMessage(error.message, true);
+    } finally {
+      billingSubmit.disabled = false;
+      billingSubmit.textContent = 'Salvar cadastro financeiro';
+    }
   });
   document.getElementById('customer-logout').addEventListener('click', async () => {
     try { await request('/auth/logout', {}); location.reload(); }
