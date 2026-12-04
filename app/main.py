@@ -48,7 +48,10 @@ logger = logging.getLogger("nba_props_scanner")
 app = FastAPI(
     title="NBA Props Scanner",
     description="API de triagem estatística NBA via ESPN.",
-    version="3.17.0"
+    version="3.17.0",
+    # Evita incompatibilidade entre a telemetria nativa do FastAPI e
+    # provedores OpenTelemetry externos; os logs normais da aplicação seguem ativos.
+    telemetry={"logs": False},
 )
 
 app.include_router(asaas_router)
