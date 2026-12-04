@@ -93,6 +93,14 @@ def initialize_billing_tables(connection) -> None:
         )
         cursor.execute(
             """
+            ALTER TABLE app_payments
+            ADD COLUMN IF NOT EXISTS pix_copy_paste TEXT,
+            ADD COLUMN IF NOT EXISTS pix_qr_code_image TEXT,
+            ADD COLUMN IF NOT EXISTS pix_expires_at TIMESTAMPTZ
+            """
+        )
+        cursor.execute(
+            """
             CREATE INDEX IF NOT EXISTS idx_app_payments_subscription_due
             ON app_payments (subscription_id, due_date)
             """
