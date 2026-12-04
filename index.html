@@ -2783,6 +2783,7 @@ if (contextRankingWrap) {
       const session = await sessionResponse.json();
       document.getElementById('customer-account-email').textContent = session.user.email;
       document.body.classList.add('customer-authenticated');
+      await refreshBillingOnboarding();
       gate.style.display = 'none';
       document.body.classList.remove('auth-initializing');
       document.documentElement.classList.remove('auth-initializing');
