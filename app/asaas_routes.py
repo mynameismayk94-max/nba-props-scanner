@@ -655,6 +655,128 @@ def reconcile_test_billing_records(
         ) from None
 
 
+@router.post("/billing/account/reconcile-second-test-records")
+def reconcile_second_test_billing_records(
+    payload: BillingTestReconcileRequest,
+    request: Request,
+):
+    """Cancel only the exact second unpaid staging boleto test records."""
+    user = getattr(request.state, "customer", None)
+    if not user or not user.get("id"):
+        raise HTTPException(status_code=401, detail="Entre na sua conta para continuar.")
+    if payload.confirmation != "CANCELAR_REGISTRO_DE_TESTE":
+        raise HTTPException(status_code=400, detail="Confirmação inválida.")
+
+    user_id = int(user["id"])
+    # Exact values from the second read-only diagnostic. This route is
+    # intentionally narrow and does not call the Asaas API.
+    test_created_at = "2026-12-04T19:09:01.344016+00:00"
+    try:
+        with _get_database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (user_id,))
+                cursor.execute(
+                    """
+                    SELECT id
+                    FROM app_subscriptions
+                    WHERE user_id = %s
+                      AND status = 'pending'
+                      AND billing_type = 'BOLETO'
+                      AND amount = 34.90
+                      AND cycle = 'MONTHLY'
+                      AND next_due_date = DATE '2026-12-05'
+                      AND created_at = %s::timestamptz
+                    FOR UPDATE
+                    """,
+                    (user_id, test_created_at),
+                )
+                subscriptions = cursor.fetchall()
+                if len(subscriptions) != 1:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "Conciliação interrompida: a segunda assinatura de teste "
+                            "não corresponde exatamente ao diagnóstico. Nenhum dado foi alterado."
+                        ),
+                    )
+                subscription_id = subscriptions[0][0]
+
+                cursor.execute(
+                    """
+                    SELECT id
+                    FROM app_payments
+                    WHERE user_id = %s
+                      AND subscription_id = %s
+                      AND status = 'PENDING'
+                      AND billing_type = 'BOLETO'
+                      AND amount = 34.90
+                      AND due_date = DATE '2026-12-05'
+                      AND created_at = %s::timestamptz
+                    FOR UPDATE
+                    """,
+                    (user_id, subscription_id, test_created_at),
+                )
+                payments = cursor.fetchall()
+                if len(payments) != 1:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "Conciliação interrompida: a segunda cobrança não "
+                            "corresponde exatamente à assinatura de teste. Nenhum dado foi alterado."
+                        ),
+                    )
+                payment_id = payments[0][0]
+
+                cursor.execute(
+                    """
+                    UPDATE app_subscriptions
+                    SET status = 'canceled',
+                        canceled_at = NOW(),
+                        updated_at = NOW()
+                    WHERE id = %s AND user_id = %s AND status = 'pending'
+                    """,
+                    (subscription_id, user_id),
+                )
+                if cursor.rowcount != 1:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="A assinatura mudou durante a conciliação. Nenhuma alteração foi confirmada.",
+                    )
+
+                cursor.execute(
+                    """
+                    UPDATE app_payments
+                    SET status = 'CANCELLED',
+                        updated_at = NOW()
+                    WHERE id = %s AND user_id = %s
+                      AND subscription_id = %s AND status = 'PENDING'
+                    """,
+                    (payment_id, user_id, subscription_id),
+                )
+                if cursor.rowcount != 1:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="A cobrança mudou durante a conciliação. A transação foi revertida.",
+                    )
+
+        return {
+            "ok": True,
+            "read_only": False,
+            "subscription_status": "canceled",
+            "payment_status": "CANCELLED",
+            "records_updated": 2,
+            "history_preserved": True,
+            "message": "Segundo registro local da contratação de teste cancelado; histórico preservado.",
+        }
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível conciliar o segundo registro financeiro de teste.",
+        ) from None
+
+
 @router.post("/billing/customer")
 def register_billing_customer(
     profile: BillingCustomerProfile,
