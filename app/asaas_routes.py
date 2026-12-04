@@ -492,6 +492,81 @@ def billing_customer_status(request: Request):
         ) from None
 
 
+@router.get("/internal/billing/asaas-webhook-diagnostic")
+def asaas_webhook_diagnostic(x_admin_key: str | None = Header(default=None)):
+    """Read-only, payload-free webhook diagnostics restricted to the admin key."""
+    configured_key = os.getenv("ADMIN_API_KEY")
+    if not configured_key:
+        raise HTTPException(
+            status_code=503, detail="Autenticação administrativa não configurada."
+        )
+    if not x_admin_key or not secrets.compare_digest(x_admin_key, configured_key):
+        raise HTTPException(status_code=401, detail="Acesso não autorizado.")
+
+    try:
+        with _get_database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT COUNT(*), MIN(received_at), MAX(received_at)
+                    FROM app_asaas_webhook_events
+                    """
+                )
+                total_row = cursor.fetchone()
+                cursor.execute(
+                    """
+                    SELECT event_type, processing_status, COUNT(*)
+                    FROM app_asaas_webhook_events
+                    GROUP BY event_type, processing_status
+                    ORDER BY event_type, processing_status
+                    """
+                )
+                grouped = [
+                    {
+                        "event_type": row[0],
+                        "processing_status": row[1],
+                        "count": row[2],
+                    }
+                    for row in cursor.fetchall()
+                ]
+                cursor.execute(
+                    """
+                    SELECT provider_event_id, event_type, processing_status,
+                           attempts, received_at, processed_at
+                    FROM app_asaas_webhook_events
+                    ORDER BY received_at DESC
+                    LIMIT 20
+                    """
+                )
+                recent = [
+                    {
+                        "event_id": row[0],
+                        "event_type": row[1],
+                        "processing_status": row[2],
+                        "attempts": row[3],
+                        "received_at": row[4].isoformat() if row[4] else None,
+                        "processed_at": row[5].isoformat() if row[5] else None,
+                    }
+                    for row in cursor.fetchall()
+                ]
+        return {
+            "ok": True,
+            "read_only": True,
+            "payloads_exposed": False,
+            "total_events": total_row[0] or 0,
+            "first_received_at": total_row[1].isoformat() if total_row[1] else None,
+            "last_received_at": total_row[2].isoformat() if total_row[2] else None,
+            "by_event_and_status": grouped,
+            "recent_events": recent,
+            "message": "Consulta somente leitura; payloads e dados financeiros não são exibidos.",
+        }
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível consultar os eventos do webhook agora.",
+        ) from None
+
+
 @router.get("/billing/account/diagnostic")
 def billing_account_diagnostic(request: Request):
     """Read-only billing status for the authenticated account; never calls Asaas."""
