@@ -631,8 +631,8 @@
       <div class="text-emerald-300 text-sm font-bold">Cadastro financeiro concluído</div>
       <p class="text-gray-300 text-xs mt-1 leading-relaxed">Plano completo NBA Props Analytics por <strong>R$ 34,90/mês</strong>. Escolha como deseja contratar. O acesso só será ativado após confirmação do pagamento.</p>
       <div id="billing-plan-actions" class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4">
-        <button type="button" id="billing-pay-card" class="rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold px-4 py-3">Cartão de crédito · recorrência mensal</button>
-        <button type="button" id="billing-pay-boleto" class="rounded-lg border border-emerald-700 text-emerald-200 hover:bg-emerald-950 text-xs font-extrabold px-4 py-3">Boleto mensal</button>
+        <button type="button" id="billing-pay-card" class="rounded-lg border border-gray-600 bg-gray-900 text-gray-200 hover:bg-gray-800 hover:border-gray-500 text-xs font-extrabold px-4 py-3">Cartão de crédito · recorrência mensal</button>
+        <button type="button" id="billing-pay-boleto" class="rounded-lg border border-gray-600 bg-gray-900 text-gray-200 hover:bg-gray-800 hover:border-gray-500 text-xs font-extrabold px-4 py-3">Boleto mensal</button>
       </div>
       <p id="billing-checkout-status" class="text-gray-300 text-xs mt-3 leading-relaxed" role="status" aria-live="polite"></p>
       <a id="billing-checkout-link" class="hidden text-emerald-300 text-xs underline break-all mt-2" target="_blank" rel="noopener noreferrer">Abrir pagamento seguro no Asaas</a>
@@ -2961,8 +2961,18 @@ if (contextRankingWrap) {
       buttons.forEach(button => { button.disabled = false; button.classList.remove('opacity-60'); });
     }
   };
-  document.getElementById('billing-pay-card').addEventListener('click', () => startBillingCheckout('CREDIT_CARD'));
-  document.getElementById('billing-pay-boleto').addEventListener('click', () => startBillingCheckout('BOLETO'));
+  document.getElementById('billing-pay-card').addEventListener('click', () => {
+    const confirmed = window.confirm(
+      'Confirmar contratação por cartão de crédito?\n\nPlano NBA Props Analytics: R$ 34,90 por mês, com recorrência automática.\n\nVocê será direcionado ao checkout seguro do Asaas. Nenhum pagamento será confirmado apenas por retornar ao site.'
+    );
+    if (confirmed) startBillingCheckout('CREDIT_CARD');
+  });
+  document.getElementById('billing-pay-boleto').addEventListener('click', () => {
+    const confirmed = window.confirm(
+      'Confirmar contratação por boleto?\n\nPlano NBA Props Analytics: R$ 34,90 por mês. A assinatura e a primeira cobrança serão criadas no Asaas, e o pagamento deverá ser feito manualmente a cada ciclo.\n\nDeseja continuar?'
+    );
+    if (confirmed) startBillingCheckout('BOLETO');
+  });
   document.getElementById('billing-pix-copy-button').addEventListener('click', async () => {
     const value = document.getElementById('billing-pix-copy').value;
     if (!value) return;
