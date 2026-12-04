@@ -83,7 +83,7 @@ _AUTH_PUBLIC_PATHS = {
     "/", "/health", "/auth/config", "/auth/login", "/auth/me",
     "/auth/logout", "/auth/register", "/auth/verify-email",
     "/auth/password-reset/request", "/auth/password-reset/confirm",
-    "/docs", "/redoc", "/openapi.json",
+    "/docs", "/redoc", "/openapi.json", "/webhooks/asaas",
 }
 
 
