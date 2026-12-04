@@ -136,5 +136,30 @@ class AsaasClient:
             raise AsaasAPIError(200, "Asaas did not return a customer identifier")
         return result
 
+    def create_checkout(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Create a hosted checkout; creation never confirms payment."""
+        result = self.request("POST", "checkouts", payload)
+        if not result.get("id"):
+            raise AsaasAPIError(200, "Asaas did not return a checkout identifier")
+        return result
+
+    def create_subscription(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Create a recurring subscription; payment confirmation is asynchronous."""
+        result = self.request("POST", "subscriptions", payload)
+        if not result.get("id"):
+            raise AsaasAPIError(200, "Asaas did not return a subscription identifier")
+        return result
+
+    def list_subscription_payments(self, subscription_id: str) -> list[dict[str, Any]]:
+        """List payments already generated for a subscription."""
+        from urllib.parse import quote
+        result = self.request(
+            "GET", f"subscriptions/{quote(subscription_id, safe='')}/payments"
+        )
+        payments = result.get("data") or []
+        if not isinstance(payments, list):
+            raise AsaasAPIError(200, "Asaas returned an unexpected payment list")
+        return [item for item in payments if isinstance(item, dict)]
+
     def close(self) -> None:
         self.session.close()
