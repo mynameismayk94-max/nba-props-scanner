@@ -6,7 +6,9 @@ prevent the Scanner or authentication service from starting.
 """
 from __future__ import annotations
 
+import logging
 import os
+import re
 from typing import Any
 from urllib.parse import urlencode, urljoin
 
@@ -89,6 +91,37 @@ class AsaasClient:
             raise AsaasAPIError(0, "Could not reach Asaas API") from None
 
         if not response.ok:
+            # Log only provider diagnostics. Never log request payloads, headers,
+            # customer identifiers, or the raw response body.
+            provider_errors = []
+            try:
+                error_data = response.json()
+                raw_errors = error_data.get("errors", []) if isinstance(error_data, dict) else []
+                if isinstance(raw_errors, list):
+                    for item in raw_errors[:5]:
+                        if not isinstance(item, dict):
+                            continue
+                        code = str(item.get("code") or "").strip()[:80]
+                        description = str(item.get("description") or "").strip()[:300]
+                        description = re.sub(
+                            r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}",
+                            "[redacted-email]",
+                            description,
+                            flags=re.IGNORECASE,
+                        )
+                        description = re.sub(r"\\b\\d{11}\\b", "[redacted-number]", description)
+                        description = re.sub(r"\\b\\d{10,13}\\b", "[redacted-number]", description)
+                        if code or description:
+                            provider_errors.append({"code": code or None, "description": description or None})
+            except (ValueError, TypeError):
+                provider_errors = []
+
+            logging.getLogger(__name__).warning(
+                "Asaas API request failed: method=%s http_status=%s provider_errors=%s",
+                method.upper(),
+                response.status_code,
+                provider_errors,
+            )
             raise AsaasAPIError(response.status_code)
 
         if not response.content:
