@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urlencode, urljoin
 
 import requests
 
@@ -110,6 +110,31 @@ class AsaasClient:
     def get_account(self) -> dict[str, Any]:
         """Read account metadata to validate credentials (no financial action)."""
         return self.request("GET", "myAccount")
+
+    def find_customer_by_external_reference(
+        self, external_reference: str
+    ) -> dict[str, Any] | None:
+        """Find an existing customer to make retries safe after an interrupted save."""
+        query = urlencode({"externalReference": external_reference})
+        result = self.request("GET", f"customers?{query}")
+        customers = result.get("data") or []
+        if not isinstance(customers, list):
+            raise AsaasAPIError(200, "Asaas returned an unexpected customer list")
+        for customer in customers:
+            if (
+                isinstance(customer, dict)
+                and customer.get("externalReference") == external_reference
+                and customer.get("id")
+            ):
+                return customer
+        return None
+
+    def create_customer(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Create a customer record only; this does not create a charge."""
+        result = self.request("POST", "customers", payload)
+        if not result.get("id"):
+            raise AsaasAPIError(200, "Asaas did not return a customer identifier")
+        return result
 
     def close(self) -> None:
         self.session.close()
