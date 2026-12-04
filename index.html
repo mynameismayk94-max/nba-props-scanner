@@ -636,6 +636,14 @@
       </div>
       <p id="billing-checkout-status" class="text-gray-300 text-xs mt-3 leading-relaxed" role="status" aria-live="polite"></p>
       <a id="billing-checkout-link" class="hidden text-emerald-300 text-xs underline break-all mt-2" target="_blank" rel="noopener noreferrer">Abrir pagamento seguro no Asaas</a>
+      <a id="billing-bank-slip-link" class="hidden text-emerald-300 text-xs underline mt-2" target="_blank" rel="noopener noreferrer">Abrir boleto / fatura</a>
+      <div id="billing-pix-details" class="hidden mt-3 rounded-lg border border-gray-700 bg-gray-900/70 p-3">
+        <div class="text-white text-xs font-bold mb-2">Pagamento via Pix</div>
+        <img id="billing-pix-qr" class="hidden w-44 h-44 mx-auto bg-white p-2 rounded" alt="QR Code Pix para pagamento">
+        <label for="billing-pix-copy" class="block text-gray-400 text-[10px] mt-2 mb-1">Pix Copia e Cola</label>
+        <textarea id="billing-pix-copy" class="billing-field w-full text-[10px]" rows="3" readonly></textarea>
+        <button type="button" id="billing-pix-copy-button" class="secondary mt-2">Copiar código Pix</button>
+      </div>
     </div>
     <form id="billing-profile-form" class="space-y-3">
       <p class="text-gray-300 text-xs leading-relaxed">Para prosseguir com a contratação, conclua este cadastro financeiro. Informe os dados do titular que serão enviados ao Asaas.</p>
@@ -2927,6 +2935,23 @@ if (contextRankingWrap) {
       } else {
         status.textContent = result.message || 'Contratação iniciada. Aguardando a primeira cobrança do Asaas.';
       }
+      const payment = result.payment;
+      const bankSlipLink = document.getElementById('billing-bank-slip-link');
+      const pixDetails = document.getElementById('billing-pix-details');
+      const pixImage = document.getElementById('billing-pix-qr');
+      const pixCopy = document.getElementById('billing-pix-copy');
+      if (payment?.invoice_url || payment?.bank_slip_url) {
+        bankSlipLink.href = payment.bank_slip_url || payment.invoice_url;
+        bankSlipLink.classList.remove('hidden');
+      }
+      if (payment?.pix_copy_paste || payment?.pix_qr_code_image) {
+        pixDetails.classList.remove('hidden');
+        if (payment.pix_qr_code_image) {
+          pixImage.src = 'data:image/png;base64,' + payment.pix_qr_code_image;
+          pixImage.classList.remove('hidden');
+        }
+        pixCopy.value = payment.pix_copy_paste || '';
+      }
     } catch(error) {
       status.textContent = error.message;
     } finally {
@@ -2935,6 +2960,16 @@ if (contextRankingWrap) {
   };
   document.getElementById('billing-pay-card').addEventListener('click', () => startBillingCheckout('CREDIT_CARD'));
   document.getElementById('billing-pay-boleto').addEventListener('click', () => startBillingCheckout('BOLETO'));
+  document.getElementById('billing-pix-copy-button').addEventListener('click', async () => {
+    const value = document.getElementById('billing-pix-copy').value;
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      document.getElementById('billing-checkout-status').textContent = 'Código Pix copiado.';
+    } catch(error) {
+      document.getElementById('billing-checkout-status').textContent = 'Não foi possível copiar automaticamente. Selecione e copie o código Pix.';
+    }
+  });
   const refreshBillingOnboarding = async () => {
     if (!document.body.classList.contains('customer-authenticated')) {
       billingNotice.classList.add('hidden');
