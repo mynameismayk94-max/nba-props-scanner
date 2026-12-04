@@ -2846,6 +2846,16 @@ if (contextRankingWrap) {
   const billingNotice = document.getElementById('billing-onboarding-notice');
   const billingNoticeTitle = document.getElementById('billing-onboarding-title');
   const billingNoticeDescription = document.getElementById('billing-onboarding-description');
+  const billingHeaderButton = document.getElementById('customer-billing-open');
+  const billingNoticeButton = document.getElementById('billing-onboarding-open');
+  let billingCustomerRegistered = null;
+  const showBillingComingSoon = () => {
+    billingModal.classList.add('open');
+    billingForm.classList.add('hidden');
+    billingComplete.classList.remove('hidden');
+    document.getElementById('billing-profile-title').textContent = 'Minha assinatura';
+    billingMessage('Seu cadastro financeiro está concluído. A contratação do plano e a escolha da forma de pagamento estarão disponíveis em breve.');
+  };
   const refreshBillingOnboarding = async () => {
     if (!document.body.classList.contains('customer-authenticated')) {
       billingNotice.classList.add('hidden');
@@ -2856,14 +2866,17 @@ if (contextRankingWrap) {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error('status unavailable');
       billingNotice.classList.remove('hidden');
+      billingCustomerRegistered = Boolean(result.registered);
+      billingHeaderButton.textContent = billingCustomerRegistered ? 'Minha assinatura' : 'Completar cadastro';
+      billingNoticeButton.textContent = billingCustomerRegistered ? 'Ver planos e formas de pagamento' : 'Completar cadastro';
       if (result.registered) {
         billingNoticeTitle.textContent = 'Cadastro financeiro concluído';
-        billingNoticeDescription.textContent = 'Seus dados já estão vinculados. A próxima etapa será escolher a forma de pagamento e contratar o plano. O cadastro, sozinho, ainda não ativa uma assinatura.';
+        billingNoticeDescription.textContent = 'Seus dados já estão vinculados. A próxima etapa será escolher a forma de pagamento e contratar o plano. A contratação estará disponível em breve; o cadastro, sozinho, ainda não ativa uma assinatura.';
         billingNotice.classList.remove('border-amber-700/60', 'bg-amber-950/30');
         billingNotice.classList.add('border-emerald-700/60', 'bg-emerald-950/20');
       } else {
         billingNoticeTitle.textContent = 'Ação necessária: conclua seu cadastro financeiro';
-        billingNoticeDescription.textContent = 'Para continuar com a contratação do NBA Props Analytics, clique em “Minha conta” e preencha seus dados financeiros. Esta etapa é necessária e não gera cobrança.';
+        billingNoticeDescription.textContent = 'Para continuar com a contratação do NBA Props Analytics, clique em “Completar cadastro” e preencha seus dados financeiros. Esta etapa é necessária e não gera cobrança.';
         billingNotice.classList.remove('border-emerald-700/60', 'bg-emerald-950/20');
         billingNotice.classList.add('border-amber-700/60', 'bg-amber-950/30');
       }
@@ -2871,11 +2884,17 @@ if (contextRankingWrap) {
       billingNotice.classList.add('hidden');
     }
   };
-  document.getElementById('billing-onboarding-open').addEventListener('click', () => {
-    document.getElementById('customer-billing-open').click();
+  billingNoticeButton.addEventListener('click', () => {
+    if (billingCustomerRegistered === true) showBillingComingSoon();
+    else billingHeaderButton.click();
   });
 
-  document.getElementById('customer-billing-open').addEventListener('click', async () => {
+  billingHeaderButton.addEventListener('click', async () => {
+    if (billingCustomerRegistered === true) {
+      showBillingComingSoon();
+      return;
+    }
+    document.getElementById('billing-profile-title').textContent = 'Completar cadastro';
     billingModal.classList.add('open');
     billingForm.classList.remove('hidden');
     billingComplete.classList.add('hidden');
@@ -2884,11 +2903,16 @@ if (contextRankingWrap) {
       const response = await fetch('/billing/customer/status', {credentials:'same-origin'});
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.detail || 'Não foi possível consultar seu cadastro.');
+      billingCustomerRegistered = Boolean(result.registered);
       if (result.registered) {
+        billingHeaderButton.textContent = 'Minha assinatura';
+        billingNoticeButton.textContent = 'Ver planos e formas de pagamento';
         billingForm.classList.add('hidden');
         billingComplete.classList.remove('hidden');
         billingMessage(result.message || 'Cadastro financeiro já vinculado à sua conta.');
       } else {
+        billingHeaderButton.textContent = 'Completar cadastro';
+        billingNoticeButton.textContent = 'Completar cadastro';
         billingMessage('Preencha os dados para concluir seu cadastro financeiro.');
       }
     } catch(error) {
