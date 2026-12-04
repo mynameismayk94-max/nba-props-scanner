@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import os
+import re
 import secrets
+
+import psycopg
 
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -14,6 +17,13 @@ from app.asaas_client import (
 )
 
 router = APIRouter()
+
+
+def _get_database_connection():
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        raise RuntimeError("Banco de dados não configurado.")
+    return psycopg.connect(database_url, connect_timeout=10)
 
 
 @router.get("/internal/billing/asaas-check")
@@ -29,7 +39,6 @@ def check_asaas_connection(x_admin_key: str | None = Header(default=None)):
 
     client = None
     try:
-        from app.main import get_database_connection
         client = AsaasClient()
         account = client.get_account()
         return {
@@ -42,10 +51,9 @@ def check_asaas_connection(x_admin_key: str | None = Header(default=None)):
         raise HTTPException(
             status_code=503, detail="Configuração do Asaas incompleta."
         ) from None
-    except AsaasAPIError as exc:
-        status_code = 502 if exc.status_code == 0 else 502
+    except AsaasAPIError:
         raise HTTPException(
-            status_code=status_code,
+            status_code=502,
             detail="Não foi possível validar a conexão com o Asaas.",
         ) from None
     finally:
@@ -105,6 +113,12 @@ def register_billing_customer(
     name = " ".join(profile.name.split())
     cpf = _only_digits(profile.cpf)
     phone = _only_digits(profile.phone)
+    if len(name) < 3:
+        raise HTTPException(status_code=422, detail="Informe seu nome completo.")
+    if not re.fullmatch(r"[0-9.\\-\\s]+", profile.cpf):
+        raise HTTPException(status_code=422, detail="CPF inválido.")
+    if not re.fullmatch(r"[0-9()+.\\-\\s]+", profile.phone):
+        raise HTTPException(status_code=422, detail="Telefone inválido. Informe DDD e número.")
     if not _valid_cpf(cpf):
         raise HTTPException(status_code=422, detail="CPF inválido.")
     if len(phone) not in (10, 11):
@@ -116,7 +130,7 @@ def register_billing_customer(
         user_id = int(user["id"])
         external_reference = f"nba-props-user-{user_id}"
 
-        with get_database_connection() as connection:
+        with _get_database_connection() as connection:
             with connection.cursor() as cursor:
                 # Serialize requests for the same user to avoid duplicate customers.
                 cursor.execute("SELECT pg_advisory_xact_lock(%s)", (user_id,))
