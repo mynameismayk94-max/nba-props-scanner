@@ -386,8 +386,9 @@ def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client
             SET status = 'revoked', valid_until = NOW(), updated_at = NOW()
             WHERE user_id = %s
               AND provider_subscription_id = %s
+              AND provider_payment_id = %s
             """,
-            (user_id, provider_subscription_id),
+            (user_id, provider_subscription_id, payment_id),
         )
     return "processed", False, False
 
