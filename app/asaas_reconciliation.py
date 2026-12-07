@@ -122,19 +122,19 @@ def _ensure_local_subscription(cursor, subscription: dict[str, Any]) -> tuple[in
 
     cursor.execute(
         """
-        SELECT id, external_reference
+        SELECT id
         FROM app_billing_checkouts
-        WHERE user_id = %s AND status IN ('pending', 'paid')
+        WHERE user_id = %s
+          AND status IN ('pending', 'paid')
+          AND created_at >= NOW() - INTERVAL '7 days'
         ORDER BY created_at DESC
+        LIMIT 2
         FOR UPDATE
         """,
         (user_id,),
     )
     checkouts = cursor.fetchall()
     if len(checkouts) != 1:
-        return None
-    checkout_id, checkout_reference = checkouts[0]
-    if external_reference and external_reference != checkout_reference:
         return None
 
     cursor.execute(
