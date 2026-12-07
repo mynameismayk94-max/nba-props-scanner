@@ -1,7 +1,8 @@
 """Billing persistence primitives for Asaas.
 
-This module owns only billing tables. It deliberately does not call Asaas,
-create charges, grant access, or modify Scanner/audit data.
+This module owns billing and entitlement table schemas. Provider reconciliation
+and access decisions live in the dedicated billing modules; Scanner/audit data
+is never modified here.
 """
 from __future__ import annotations
 
