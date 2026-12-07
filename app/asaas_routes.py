@@ -501,10 +501,31 @@ def billing_customer_status(request: Request):
                     (int(user["id"]),),
                 )
                 registered = cursor.fetchone() is not None
+                cursor.execute(
+                    """
+                    SELECT status, valid_until
+                    FROM app_user_entitlements
+                    WHERE user_id = %s
+                    """,
+                    (int(user["id"]),),
+                )
+                entitlement = cursor.fetchone()
+                access_active = bool(
+                    entitlement
+                    and entitlement[0] == "active"
+                    and entitlement[1] is not None
+                    and entitlement[1] > __import__("datetime").datetime.now(
+                        __import__("datetime").timezone.utc
+                    )
+                )
         return {
             "ok": True,
             "registered": registered,
+            "access_active": access_active,
+            "access_until": entitlement[1].isoformat() if entitlement and entitlement[1] else None,
             "message": (
+                "Assinatura ativa. Seu acesso está liberado."
+                if access_active else
                 "Cadastro financeiro já vinculado à sua conta."
                 if registered else "Cadastro financeiro ainda não realizado."
             ),
@@ -684,6 +705,23 @@ def billing_account_diagnostic(request: Request):
 
                 cursor.execute(
                     """
+                    SELECT status, valid_until, provider_subscription_id,
+                           provider_payment_id
+                    FROM app_user_entitlements
+                    WHERE user_id = %s
+                    """,
+                    (user_id,),
+                )
+                entitlement_row = cursor.fetchone()
+                entitlement = {
+                    "status": entitlement_row[0],
+                    "valid_until": entitlement_row[1].isoformat() if entitlement_row[1] else None,
+                    "provider_subscription_linked": bool(entitlement_row[2]),
+                    "provider_payment_linked": bool(entitlement_row[3]),
+                } if entitlement_row else None
+
+                cursor.execute(
+                    """
                     SELECT COUNT(*)
                     FROM app_subscriptions
                     WHERE user_id = %s AND status IN ('pending', 'active', 'overdue')
@@ -706,6 +744,7 @@ def billing_account_diagnostic(request: Request):
             "ok": True,
             "read_only": True,
             "provider_customer_registered": customer_registered,
+            "entitlement": entitlement,
             "subscription_count_returned": len(subscriptions),
             "blocking_subscription_count": blocking_subscription_count,
             "pending_checkout_count": pending_checkout_count,
