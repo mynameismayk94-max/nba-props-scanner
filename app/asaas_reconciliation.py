@@ -331,8 +331,11 @@ def _sync_payment_event(cursor, payload: dict[str, Any], client) -> tuple[str, b
                  provider_subscription_id, provider_payment_id)
             VALUES (
                 %s, %s, 'active',
-                COALESCE((%s::date + INTERVAL '1 day')::timestamptz,
-                         NOW() + INTERVAL '30 days'),
+                COALESCE(
+                    ((%s::date + INTERVAL '1 day')::timestamp
+                        AT TIME ZONE 'America/Sao_Paulo'),
+                    NOW() + INTERVAL '30 days'
+                ),
                 %s, %s
             )
             ON CONFLICT (user_id) DO UPDATE SET
