@@ -168,7 +168,7 @@ async def require_customer_session(request, call_next):
             _customer_session_cache.pop(token_key, None)
     if cached_user:
         request.state.customer = cached_user
-        if _requires_paid_access(path):
+        if os.getenv("BILLING_ACCESS_ENFORCEMENT", "false").lower() == "true" and _requires_paid_access(path):
             try:
                 if not _customer_has_active_entitlement(int(cached_user["id"])):
                     return _subscription_required_response()
@@ -198,7 +198,7 @@ async def require_customer_session(request, call_next):
             _customer_session_cache.clear()
         _customer_session_cache[token_key] = (now + _CUSTOMER_SESSION_CACHE_TTL, user)
     request.state.customer = user
-    if _requires_paid_access(path):
+    if os.getenv("BILLING_ACCESS_ENFORCEMENT", "false").lower() == "true" and _requires_paid_access(path):
         try:
             if not _customer_has_active_entitlement(int(user["id"])):
                 return _subscription_required_response()
