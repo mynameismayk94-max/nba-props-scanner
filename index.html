@@ -2926,7 +2926,8 @@ if (contextRankingWrap) {
       billingMessage('Sua assinatura está ativa até ' + (billingAccessUntil ? new Date(billingAccessUntil).toLocaleDateString('pt-BR') : 'a próxima renovação') + '.');
     } else {
       planActions.classList.remove('hidden');
-      billingMessage('Verificando se existe uma cobrança pendente...');
+      billingMessage('');
+      document.getElementById('billing-checkout-status').textContent = 'Verificando se existe uma cobrança pendente...';
       loadPendingBillingPayment();
     }
   };
