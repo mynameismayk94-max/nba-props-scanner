@@ -538,7 +538,7 @@ def billing_pending_payment(request: Request):
                     SELECT id, provider_subscription_id, status, billing_type
                     FROM app_subscriptions
                     WHERE user_id = %s
-                      AND status IN ('pending', 'overdue')
+                      AND status IN ('pending', 'overdue', 'active')
                     ORDER BY created_at DESC
                     LIMIT 1
                     """,
