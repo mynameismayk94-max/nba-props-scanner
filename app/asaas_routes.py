@@ -1085,3 +1085,94 @@ def register_billing_customer(
     finally:
         if client is not None:
             client.close()
+
+
+@router.post("/internal/billing/asaas-webhook-self-test")
+def asaas_webhook_self_test(x_admin_key: str | None = Header(default=None)):
+    """Staging-only synthetic test for webhook-token configuration and DB idempotency."""
+    configured_admin_key = os.getenv("ADMIN_API_KEY", "")
+    if not configured_admin_key:
+        raise HTTPException(
+            status_code=503, detail="Autenticação administrativa não configurada."
+        )
+    if not x_admin_key or not secrets.compare_digest(
+        x_admin_key, configured_admin_key
+    ):
+        raise HTTPException(status_code=401, detail="Acesso não autorizado.")
+
+    staging_url = "https://nba-props-scanner-staging.onrender.com"
+    if (
+        os.getenv("ASAAS_WEBHOOK_SELF_TEST_ENABLED", "").lower() != "true"
+        or os.getenv("ASAAS_ENVIRONMENT", "sandbox").lower() != "sandbox"
+        or os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/") != staging_url
+    ):
+        raise HTTPException(
+            status_code=404, detail="Teste indisponível neste ambiente."
+        )
+
+    configured_token = os.getenv("ASAAS_WEBHOOK_TOKEN", "")
+    if (
+        len(configured_token) < 32
+        or len(configured_token) > 255
+        or any(character.isspace() for character in configured_token)
+        or not secrets.compare_digest(configured_token, configured_token)
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail="Configuração do token do webhook inválida.",
+        )
+
+    event_id = "local-self-test-" + secrets.token_hex(16)
+    payload = {
+        "id": event_id,
+        "event": "LOCAL_WEBHOOK_SELF_TEST",
+        "test": True,
+    }
+
+    def persist_event() -> bool:
+        with _get_database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO app_asaas_webhook_events
+                        (provider_event_id, event_type, payload, processing_status)
+                    VALUES (%s, %s, %s::jsonb, 'pending')
+                    ON CONFLICT (provider_event_id) DO NOTHING
+                    RETURNING id
+                    """,
+                    (
+                        event_id,
+                        payload["event"],
+                        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+                    ),
+                )
+                return cursor.fetchone() is not None
+
+    try:
+        first_inserted = persist_event()
+        second_inserted = persist_event()
+        if not first_inserted or second_inserted:
+            raise RuntimeError("Resultado inesperado no teste de idempotência.")
+        return {
+            "ok": True,
+            "read_only": False,
+            "synthetic_event": True,
+            "token_configuration": "valid_format",
+            "first_inserted": first_inserted,
+            "duplicate_rejected": not second_inserted,
+            "financial_records_changed": False,
+            "access_granted": False,
+            "event_id": event_id,
+            "message": (
+                "Teste interno concluído: configuração do token válida e evento "
+                "sintético gravado uma única vez. A entrega externa do Asaas "
+                "ainda precisa ser confirmada por um evento real."
+            ),
+        }
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível concluir o teste interno do webhook.",
+        ) from None
