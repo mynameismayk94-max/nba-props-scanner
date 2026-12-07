@@ -85,6 +85,60 @@ _AUTH_PUBLIC_PATHS = {
     "/auth/password-reset/request", "/auth/password-reset/confirm",
     "/docs", "/redoc", "/openapi.json", "/webhooks/asaas",
 }
+_BILLING_ACCESS_CACHE_TTL = 5
+_customer_entitlement_cache: dict[int, tuple[float, bool]] = {}
+_customer_entitlement_cache_lock = threading.Lock()
+
+
+def _customer_has_active_entitlement(user_id: int) -> bool:
+    """Fail closed unless a paid entitlement is currently valid."""
+    now = monotonic()
+    with _customer_entitlement_cache_lock:
+        cached = _customer_entitlement_cache.get(user_id)
+        if cached and cached[0] > now:
+            return cached[1]
+        _customer_entitlement_cache.pop(user_id, None)
+
+    with get_database_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT 1
+                FROM app_user_entitlements
+                WHERE user_id = %s
+                  AND status = 'active'
+                  AND valid_until > NOW()
+                LIMIT 1
+                """,
+                (user_id,),
+            )
+            active = cursor.fetchone() is not None
+
+    with _customer_entitlement_cache_lock:
+        if len(_customer_entitlement_cache) > 2000:
+            _customer_entitlement_cache.clear()
+        _customer_entitlement_cache[user_id] = (
+            now + _BILLING_ACCESS_CACHE_TTL, active
+        )
+    return active
+
+
+def _requires_paid_access(path: str) -> bool:
+    if path in _AUTH_PUBLIC_PATHS or path.startswith("/static/"):
+        return False
+    if path.startswith("/billing/"):
+        return False
+    return True
+
+
+def _subscription_required_response():
+    return JSONResponse(
+        status_code=402,
+        content={
+            "detail": "Assinatura ativa necessária. Contrate o plano mensal para liberar o acesso.",
+            "code": "subscription_required",
+        },
+    )
 
 
 @app.middleware("http")
@@ -114,6 +168,16 @@ async def require_customer_session(request, call_next):
             _customer_session_cache.pop(token_key, None)
     if cached_user:
         request.state.customer = cached_user
+        if _requires_paid_access(path):
+            try:
+                if not _customer_has_active_entitlement(int(cached_user["id"])):
+                    return _subscription_required_response()
+            except Exception:
+                logger.exception("Falha ao validar assinatura do cliente.")
+                return JSONResponse(
+                    status_code=503,
+                    content={"detail": "Não foi possível validar a assinatura agora."},
+                )
         return await call_next(request)
     try:
         with get_database_connection() as connection:
@@ -134,6 +198,16 @@ async def require_customer_session(request, call_next):
             _customer_session_cache.clear()
         _customer_session_cache[token_key] = (now + _CUSTOMER_SESSION_CACHE_TTL, user)
     request.state.customer = user
+    if _requires_paid_access(path):
+        try:
+            if not _customer_has_active_entitlement(int(user["id"])):
+                return _subscription_required_response()
+        except Exception:
+            logger.exception("Falha ao validar assinatura do cliente.")
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Não foi possível validar a assinatura agora."},
+            )
     return await call_next(request)
 
 
