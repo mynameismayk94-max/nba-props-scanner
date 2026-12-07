@@ -216,6 +216,23 @@ def create_billing_checkout(payload: BillingCheckoutRequest, request: Request):
                     )
                 cursor.execute(
                     """
+                    SELECT 1
+                    FROM app_user_entitlements
+                    WHERE user_id = %s
+                      AND status = 'active'
+                      AND valid_until > NOW()
+                    LIMIT 1
+                    """,
+                    (user_id,),
+                )
+                if cursor.fetchone():
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Sua assinatura já possui um período de acesso ativo.",
+                    )
+
+                cursor.execute(
+                    """
                     SELECT id, status
                     FROM app_subscriptions
                     WHERE user_id = %s
