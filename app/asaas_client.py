@@ -213,5 +213,23 @@ class AsaasClient:
             "GET", f"payments/{quote(payment_id, safe='')}/pixQrCode"
         )
 
+    def get_payment(self, payment_id: str) -> dict[str, Any]:
+        """Retrieve the current authoritative state of one payment."""
+        from urllib.parse import quote
+        if not payment_id or len(payment_id) > 100:
+            raise ValueError("Invalid Asaas payment identifier.")
+        return self.request(
+            "GET", f"payments/{quote(payment_id, safe='')}"
+        )
+
+    def get_subscription(self, subscription_id: str) -> dict[str, Any]:
+        """Retrieve the current authoritative state of one subscription."""
+        from urllib.parse import quote
+        if not subscription_id or len(subscription_id) > 100:
+            raise ValueError("Invalid Asaas subscription identifier.")
+        return self.request(
+            "GET", f"subscriptions/{quote(subscription_id, safe='')}"
+        )
+
     def close(self) -> None:
         self.session.close()
