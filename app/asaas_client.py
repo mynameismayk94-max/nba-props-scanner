@@ -44,7 +44,7 @@ class AsaasClient:
     ) -> None:
         self.api_key = (api_key or os.getenv("ASAAS_API_KEY") or "").strip()
         self.environment = (
-            environment or os.getenv("ASAAS_ENVIRONMENT") or "sandbox"
+            environment or os.getenv("ASAAS_ENVIRONMENT") or ""
         ).strip().lower()
 
         if not self.api_key:
