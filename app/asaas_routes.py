@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+from urllib.parse import parse_qs, urlparse
 
 import psycopg
 
@@ -657,7 +658,7 @@ def asaas_checkout_diagnostic(x_admin_key: str | None = Header(default=None)):
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
-                    SELECT provider_checkout_id, status, created_at
+                    SELECT provider_checkout_id, status, created_at, checkout_url
                     FROM app_billing_checkouts
                     ORDER BY created_at DESC
                     LIMIT 1
@@ -696,6 +697,20 @@ def asaas_checkout_diagnostic(x_admin_key: str | None = Header(default=None)):
                 "message": "Nenhum checkout local foi encontrado para consultar.",
             }
 
+        stored_checkout_url = str(checkout[3] or "")
+        parsed_checkout_url = urlparse(stored_checkout_url)
+        stored_url_ids = parse_qs(parsed_checkout_url.query).get("id", [])
+        stored_url_id_matches = bool(
+            len(stored_url_ids) == 1
+            and secrets.compare_digest(stored_url_ids[0], str(checkout[0]))
+        )
+        expected_checkout_url = (
+            "https://asaas.com/checkoutSession/show?id=" + str(checkout[0])
+        )
+        stored_url_matches_expected = secrets.compare_digest(
+            stored_checkout_url, expected_checkout_url
+        )
+
         client = AsaasClient()
         provider_payments = client.list_checkout_payments(str(checkout[0]))
         safe_payments = [
@@ -716,6 +731,11 @@ def asaas_checkout_diagnostic(x_admin_key: str | None = Header(default=None)):
             "local_checkout_found": True,
             "local_checkout_status": checkout[1],
             "local_checkout_created_at": checkout[2].isoformat() if checkout[2] else None,
+            "stored_checkout_url_host": parsed_checkout_url.hostname or None,
+            "stored_checkout_url_path": parsed_checkout_url.path or None,
+            "stored_checkout_url_has_id": len(stored_url_ids) == 1 and bool(stored_url_ids[0]),
+            "stored_checkout_url_id_matches_provider_id": stored_url_id_matches,
+            "stored_checkout_url_matches_expected_format": stored_url_matches_expected,
             "provider_payment_count": len(provider_payments),
             "payments": safe_payments,
             "provider_checkout_status": (
