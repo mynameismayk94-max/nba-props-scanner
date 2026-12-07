@@ -166,3 +166,29 @@ def initialize_billing_tables(connection) -> None:
             CHECK (processing_status IN ('pending', 'processed', 'failed', 'review'))
             """
         )
+
+        # Entitlement is separate from the provider subscription lifecycle:
+        # a canceled recurrence may still have a previously paid period in force.
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS app_user_entitlements (
+                id BIGSERIAL PRIMARY KEY,
+                user_id BIGINT NOT NULL UNIQUE
+                    REFERENCES app_users(id) ON DELETE CASCADE,
+                plan_code TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'inactive'
+                    CHECK (status IN ('active', 'inactive', 'revoked')),
+                valid_until TIMESTAMPTZ,
+                provider_subscription_id TEXT,
+                provider_payment_id TEXT,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """
+        )
+        cursor.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_app_user_entitlements_status_until
+            ON app_user_entitlements (status, valid_until)
+            """
+        )
