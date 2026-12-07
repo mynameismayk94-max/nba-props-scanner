@@ -32,10 +32,9 @@ def _process_asaas_webhooks_background() -> None:
     """Drain a small batch after the webhook has been durably acknowledged."""
     if os.getenv("ASAAS_WEBHOOK_PROCESSOR_ENABLED", "").lower() != "true":
         return
-    client = None
     try:
         with _get_database_connection() as connection:
-            result = process_pending_webhook_events(connection, limit=10)
+            result = process_pending_webhook_events(connection, limit=25)
         import logging
         logging.getLogger(__name__).info(
             "Asaas webhook batch completed: processed=%s review=%s failed=%s",
@@ -1260,7 +1259,7 @@ def process_asaas_webhook_queue(
     limit: int = 25,
     x_admin_key: str | None = Header(default=None),
 ):
-    """Manually process a bounded webhook batch; staging-only and no access grants."""
+    """Manually reconcile a bounded webhook batch in the staging Sandbox."""
     configured_key = os.getenv("ADMIN_API_KEY")
     if not configured_key:
         raise HTTPException(
