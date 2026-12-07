@@ -1,0 +1,406 @@
+"""Authoritative Asaas reconciliation and paid-plan entitlement rules."""
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+PLAN_CODE = "nba_props_monthly"
+PLAN_AMOUNT = Decimal("34.90")
+PAID_PAYMENT_STATUSES = {"CONFIRMED", "RECEIVED"}
+REVOKED_PAYMENT_STATUSES = {
+    "REFUNDED",
+    "PARTIALLY_REFUNDED",
+    "CHARGEBACK_REQUESTED",
+    "CHARGEBACK_DISPUTE",
+    "AWAITING_CHARGEBACK_REVERSAL",
+    "RECEIVED_IN_CASH_UNDONE",
+}
+
+
+def _money(value: Any) -> Decimal | None:
+    try:
+        result = Decimal(str(value))
+        return result if result.is_finite() else None
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+
+
+def _provider_subscription_status(value: Any) -> str:
+    status = str(value or "").upper()
+    if status == "ACTIVE":
+        return "active"
+    if status == "INACTIVE":
+        return "canceled"
+    if status == "EXPIRED":
+        return "expired"
+    return "pending"
+
+
+def _valid_plan_subscription(subscription: dict[str, Any]) -> bool:
+    return (
+        _money(subscription.get("value")) == PLAN_AMOUNT
+        and str(subscription.get("cycle") or "").upper() == "MONTHLY"
+        and str(subscription.get("billingType") or "").upper()
+        in {"CREDIT_CARD", "BOLETO"}
+    )
+
+
+def _ensure_local_subscription(cursor, subscription: dict[str, Any]) -> tuple[int, int] | None:
+    """Return (local_subscription_id, user_id), creating only from a unique local journey."""
+    provider_id = subscription.get("id")
+    customer_id = subscription.get("customer")
+    if not isinstance(provider_id, str) or not provider_id.strip():
+        return None
+    if not isinstance(customer_id, str) or not customer_id.strip():
+        return None
+    if not _valid_plan_subscription(subscription):
+        return None
+
+    cursor.execute(
+        """
+        SELECT id, user_id
+        FROM app_subscriptions
+        WHERE provider_subscription_id = %s
+        FOR UPDATE
+        """,
+        (provider_id,),
+    )
+    existing = cursor.fetchone()
+    if existing:
+        return int(existing[0]), int(existing[1])
+
+    external_reference = str(subscription.get("externalReference") or "")
+    local_id = None
+    if external_reference.startswith("nba-subscription-"):
+        suffix = external_reference.removeprefix("nba-subscription-")
+        if suffix.isdigit():
+            local_id = int(suffix)
+
+    if local_id is not None:
+        cursor.execute(
+            """
+            SELECT id, user_id
+            FROM app_subscriptions
+            WHERE id = %s AND provider_subscription_id IS NULL
+            FOR UPDATE
+            """,
+            (local_id,),
+        )
+        existing = cursor.fetchone()
+        if existing:
+            cursor.execute(
+                """
+                UPDATE app_subscriptions
+                SET provider_subscription_id = %s,
+                    status = %s,
+                    next_due_date = COALESCE(%s::date, next_due_date),
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (
+                    provider_id,
+                    _provider_subscription_status(subscription.get("status")),
+                    subscription.get("nextDueDate"),
+                    int(existing[0]),
+                ),
+            )
+            return int(existing[0]), int(existing[1])
+
+    cursor.execute(
+        """
+        SELECT user_id
+        FROM app_billing_customers
+        WHERE provider = 'asaas' AND provider_customer_id = %s
+        """,
+        (customer_id,),
+    )
+    customer = cursor.fetchone()
+    if not customer:
+        return None
+    user_id = int(customer[0])
+
+    cursor.execute(
+        """
+        SELECT id, external_reference
+        FROM app_billing_checkouts
+        WHERE user_id = %s AND status = 'pending'
+        ORDER BY created_at DESC
+        FOR UPDATE
+        """,
+        (user_id,),
+    )
+    checkouts = cursor.fetchall()
+    if len(checkouts) != 1:
+        return None
+    checkout_id, checkout_reference = checkouts[0]
+    if external_reference and external_reference != checkout_reference:
+        return None
+
+    cursor.execute(
+        """
+        INSERT INTO app_subscriptions
+            (user_id, provider_subscription_id, plan_code, billing_type,
+             amount, cycle, status, next_due_date)
+        VALUES (%s, %s, %s, %s, %s, 'MONTHLY', %s, %s::date)
+        ON CONFLICT (provider_subscription_id) DO NOTHING
+        RETURNING id
+        """,
+        (
+            user_id,
+            provider_id,
+            PLAN_CODE,
+            str(subscription.get("billingType")).upper(),
+            PLAN_AMOUNT,
+            _provider_subscription_status(subscription.get("status")),
+            subscription.get("nextDueDate"),
+        ),
+    )
+    inserted = cursor.fetchone()
+    if inserted:
+        return int(inserted[0]), user_id
+
+    cursor.execute(
+        """
+        SELECT id, user_id FROM app_subscriptions
+        WHERE provider_subscription_id = %s
+        """,
+        (provider_id,),
+    )
+    existing = cursor.fetchone()
+    return (int(existing[0]), int(existing[1])) if existing else None
+
+
+def _sync_subscription_event(cursor, event_type: str, payload: dict[str, Any], client) -> str:
+    item = payload.get("subscription")
+    if not isinstance(item, dict):
+        return "review"
+    provider_id = item.get("id")
+    if not isinstance(provider_id, str) or not provider_id:
+        return "review"
+
+    if event_type == "SUBSCRIPTION_DELETED":
+        cursor.execute(
+            """
+            UPDATE app_subscriptions
+            SET status = 'canceled', canceled_at = COALESCE(canceled_at, NOW()),
+                updated_at = NOW()
+            WHERE provider_subscription_id = %s
+            """,
+            (provider_id,),
+        )
+        return "processed" if cursor.rowcount else "review"
+
+    current = client.get_subscription(provider_id)
+    if current.get("id") != provider_id:
+        return "review"
+    local = _ensure_local_subscription(cursor, current)
+    if not local:
+        return "review"
+    local_id, user_id = local
+    cursor.execute(
+        """
+        UPDATE app_subscriptions
+        SET status = %s,
+            next_due_date = COALESCE(%s::date, next_due_date),
+            canceled_at = CASE WHEN %s = 'canceled'
+                               THEN COALESCE(canceled_at, NOW())
+                               ELSE canceled_at END,
+            updated_at = NOW()
+        WHERE id = %s AND user_id = %s
+        """,
+        (
+            _provider_subscription_status(current.get("status")),
+            current.get("nextDueDate"),
+            _provider_subscription_status(current.get("status")),
+            local_id,
+            user_id,
+        ),
+    )
+    return "processed"
+
+
+def _sync_payment_event(cursor, payload: dict[str, Any], client) -> tuple[str, bool]:
+    item = payload.get("payment")
+    if not isinstance(item, dict):
+        return "review", False
+    payment_id = item.get("id")
+    if not isinstance(payment_id, str) or not payment_id:
+        return "review", False
+
+    payment = client.get_payment(payment_id)
+    if payment.get("id") != payment_id:
+        return "review", False
+    provider_subscription_id = payment.get("subscription")
+    if not isinstance(provider_subscription_id, str) or not provider_subscription_id:
+        return "review", False
+
+    subscription = client.get_subscription(provider_subscription_id)
+    if subscription.get("id") != provider_subscription_id or not _valid_plan_subscription(subscription):
+        return "review", False
+    if payment.get("customer") != subscription.get("customer"):
+        return "review", False
+    if _money(payment.get("value")) != PLAN_AMOUNT:
+        return "review", False
+
+    local = _ensure_local_subscription(cursor, subscription)
+    if not local:
+        return "review", False
+    local_subscription_id, user_id = local
+
+    cursor.execute(
+        """
+        SELECT provider_customer_id
+        FROM app_billing_customers
+        WHERE user_id = %s AND provider = 'asaas'
+        """,
+        (user_id,),
+    )
+    customer = cursor.fetchone()
+    if not customer or customer[0] != payment.get("customer"):
+        return "review", False
+
+    billing_type = str(payment.get("billingType") or "").upper()
+    if billing_type not in {"CREDIT_CARD", "BOLETO"}:
+        return "review", False
+    if billing_type != str(subscription.get("billingType") or "").upper():
+        return "review", False
+
+    status = str(payment.get("status") or "PENDING").upper()
+    cursor.execute(
+        """
+        INSERT INTO app_payments
+            (subscription_id, user_id, provider_payment_id, billing_type,
+             amount, status, due_date, invoice_url, bank_slip_url,
+             confirmed_at, received_at)
+        VALUES (
+            %s, %s, %s, %s, %s, %s, %s::date, %s, %s,
+            CASE WHEN %s IN ('CONFIRMED', 'RECEIVED') THEN NOW() ELSE NULL END,
+            CASE WHEN %s = 'RECEIVED' THEN NOW() ELSE NULL END
+        )
+        ON CONFLICT (provider_payment_id) DO UPDATE SET
+            status = EXCLUDED.status,
+            due_date = COALESCE(EXCLUDED.due_date, app_payments.due_date),
+            invoice_url = COALESCE(EXCLUDED.invoice_url, app_payments.invoice_url),
+            bank_slip_url = COALESCE(EXCLUDED.bank_slip_url, app_payments.bank_slip_url),
+            confirmed_at = COALESCE(app_payments.confirmed_at, EXCLUDED.confirmed_at),
+            received_at = COALESCE(app_payments.received_at, EXCLUDED.received_at),
+            updated_at = NOW()
+        WHERE app_payments.user_id = EXCLUDED.user_id
+          AND app_payments.subscription_id = EXCLUDED.subscription_id
+        """,
+        (
+            local_subscription_id, user_id, payment_id, billing_type,
+            PLAN_AMOUNT, status, payment.get("dueDate"),
+            payment.get("invoiceUrl"), payment.get("bankSlipUrl"),
+            status, status,
+        ),
+    )
+    if cursor.rowcount != 1:
+        return "review", False
+
+    if status in PAID_PAYMENT_STATUSES:
+        next_due = subscription.get("nextDueDate")
+        cursor.execute(
+            """
+            INSERT INTO app_user_entitlements
+                (user_id, plan_code, status, valid_until,
+                 provider_subscription_id, provider_payment_id)
+            VALUES (
+                %s, %s, 'active',
+                COALESCE((%s::date + INTERVAL '1 day')::timestamptz,
+                         NOW() + INTERVAL '30 days'),
+                %s, %s
+            )
+            ON CONFLICT (user_id) DO UPDATE SET
+                plan_code = EXCLUDED.plan_code,
+                status = 'active',
+                valid_until = GREATEST(
+                    COALESCE(app_user_entitlements.valid_until, EXCLUDED.valid_until),
+                    EXCLUDED.valid_until
+                ),
+                provider_subscription_id = EXCLUDED.provider_subscription_id,
+                provider_payment_id = EXCLUDED.provider_payment_id,
+                updated_at = NOW()
+            """,
+            (user_id, PLAN_CODE, next_due, provider_subscription_id, payment_id),
+        )
+        return "processed", True
+
+    if status in REVOKED_PAYMENT_STATUSES:
+        cursor.execute(
+            """
+            UPDATE app_user_entitlements
+            SET status = 'revoked', valid_until = NOW(), updated_at = NOW()
+            WHERE user_id = %s
+              AND provider_subscription_id = %s
+            """,
+            (user_id, provider_subscription_id),
+        )
+    return "processed", False
+
+
+def reconcile_asaas_event(cursor, event_type: str, payload: dict[str, Any], client) -> dict[str, Any]:
+    """Apply one authenticated event after validating current provider state."""
+    if event_type == "LOCAL_WEBHOOK_SELF_TEST":
+        return {"status": "processed", "access_granted": False}
+
+    if event_type in {"CHECKOUT_CREATED", "CHECKOUT_CANCELED", "CHECKOUT_EXPIRED", "CHECKOUT_PAID"}:
+        checkout = payload.get("checkout")
+        checkout_id = checkout.get("id") if isinstance(checkout, dict) else None
+        if not isinstance(checkout_id, str) or not checkout_id:
+            return {"status": "review", "access_granted": False}
+        if event_type == "CHECKOUT_CREATED":
+            cursor.execute(
+                "SELECT 1 FROM app_billing_checkouts WHERE provider_checkout_id = %s",
+                (checkout_id,),
+            )
+            return {
+                "status": "processed" if cursor.fetchone() else "review",
+                "access_granted": False,
+            }
+        if event_type == "CHECKOUT_PAID":
+            cursor.execute(
+                """
+                UPDATE app_billing_checkouts
+                SET status = 'paid', updated_at = NOW()
+                WHERE provider_checkout_id = %s
+                  AND status IN ('pending', 'active', 'paid')
+                """,
+                (checkout_id,),
+            )
+            return {
+                "status": "processed" if cursor.rowcount else "review",
+                "access_granted": False,
+            }
+        local_status = "canceled" if event_type == "CHECKOUT_CANCELED" else "expired"
+        cursor.execute(
+            """
+            UPDATE app_billing_checkouts
+            SET status = %s, updated_at = NOW()
+            WHERE provider_checkout_id = %s AND status = 'pending'
+            """,
+            (local_status, checkout_id),
+        )
+        if cursor.rowcount:
+            return {"status": "processed", "access_granted": False}
+        cursor.execute(
+            "SELECT status FROM app_billing_checkouts WHERE provider_checkout_id = %s",
+            (checkout_id,),
+        )
+        existing = cursor.fetchone()
+        if existing and existing[0] == local_status:
+            return {"status": "processed", "access_granted": False}
+        return {"status": "review", "access_granted": False}
+
+    if event_type.startswith("SUBSCRIPTION_"):
+        return {
+            "status": _sync_subscription_event(cursor, event_type, payload, client),
+            "access_granted": False,
+        }
+
+    if event_type.startswith("PAYMENT_"):
+        status, granted = _sync_payment_event(cursor, payload, client)
+        return {"status": status, "access_granted": granted}
+
+    return {"status": "review", "access_granted": False}
