@@ -575,8 +575,9 @@ def billing_pending_payment(request: Request):
             if not saved_payment:
                 return {
                     "ok": True,
-                    "has_pending_payment": False,
-                    "message": "A assinatura existe, mas o Asaas ainda não disponibilizou a primeira cobrança. Tente recuperar novamente em instantes.",
+                    "has_pending_payment": True,
+                    "payment": None,
+                    "message": "Sua assinatura já existe e estamos aguardando o Asaas emitir a primeira cobrança. Use “Recuperar cobrança pendente” novamente em instantes.",
                 }
             payment_details = {
                 "status": saved_payment[1],
