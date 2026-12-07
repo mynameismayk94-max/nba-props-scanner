@@ -2938,22 +2938,28 @@ if (contextRankingWrap) {
       const response = await fetch('/billing/pending-payment', {credentials:'same-origin'});
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.detail || 'Não foi possível recuperar a cobrança.');
-      if (!result.has_pending_payment || !result.payment) {
+      if (!result.has_pending_payment) {
         pendingBox.classList.add('hidden');
         planActions.classList.remove('hidden');
         if (result.message) status.textContent = result.message;
         return;
       }
-      const payment = result.payment;
       const bankSlipLink = document.getElementById('billing-bank-slip-link');
       const pixDetails = document.getElementById('billing-pix-details');
       const pixImage = document.getElementById('billing-pix-qr');
       const pixCopy = document.getElementById('billing-pix-copy');
-      document.getElementById('billing-checkout-link').classList.add('hidden');
+      const payment = result.payment;
       bankSlipLink.classList.add('hidden');
       pixDetails.classList.add('hidden');
       pixImage.classList.add('hidden');
       pixCopy.value = '';
+      if (!payment) {
+        planActions.classList.add('hidden');
+        pendingBox.classList.remove('hidden');
+        status.textContent = result.message || 'Aguardando a primeira cobrança do Asaas.';
+        return;
+      }
+      document.getElementById('billing-checkout-link').classList.add('hidden');
       if (payment.bank_slip_url || payment.invoice_url) {
         bankSlipLink.href = payment.bank_slip_url || payment.invoice_url;
         bankSlipLink.classList.remove('hidden');
