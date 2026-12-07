@@ -1659,6 +1659,11 @@ function renderizarResultados(){
 
     html += '<div class="scanner-mobile-details">';
     html += '<div class="text-[9px] text-emerald-300 font-bold uppercase tracking-wide mb-2">Contexto defensivo</div>';
+    html += '<div class="grid grid-cols-3 gap-1 mb-2 text-[8px] leading-tight">';
+    html += '<div class="rounded-md border border-emerald-500/20 bg-emerald-500/5 px-2 py-1"><strong class="block text-emerald-400">Acima</strong><span class="text-gray-400">Mais de 10% cedido · favorável</span></div>';
+    html += '<div class="rounded-md border border-amber-400/20 bg-amber-400/5 px-2 py-1"><strong class="block text-amber-300">Próximo</strong><span class="text-gray-400">Dentro de ±10% · neutro</span></div>';
+    html += '<div class="rounded-md border border-red-400/20 bg-red-400/5 px-2 py-1"><strong class="block text-red-400">Abaixo</strong><span class="text-gray-400">Mais de 10% menos cedido · desfavorável</span></div>';
+    html += '</div>';
     html += '<div class="scanner-mobile-detail-grid">';
     html += '<div class="scanner-mobile-detail-item"><div class="scanner-mobile-detail-label">L5 · jogos</div><div class="scanner-mobile-detail-value">' + participacoes(p.games_last5) + '/5</div></div>';
     html += '<div class="scanner-mobile-detail-item"><div class="scanner-mobile-detail-label">L10 · jogos</div><div class="scanner-mobile-detail-value">' + participacoes(p.games_last10) + '/10</div></div>';
