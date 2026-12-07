@@ -643,6 +643,7 @@ def billing_pending_payment(request: Request):
         return {
             "ok": True,
             "has_pending_payment": has_pending_payment,
+            "subscription_in_progress": True,
             "subscription_status": subscription_status,
             "payment": payment_details if has_pending_payment else None,
             "message": (
