@@ -139,7 +139,7 @@ def initialize_billing_tables(connection) -> None:
                 event_type TEXT NOT NULL,
                 payload JSONB NOT NULL,
                 processing_status TEXT NOT NULL DEFAULT 'pending'
-                    CHECK (processing_status IN ('pending', 'processed', 'failed')),
+                    CHECK (processing_status IN ('pending', 'processed', 'failed', 'review')),
                 attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
                 received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 processed_at TIMESTAMPTZ,
@@ -151,5 +151,18 @@ def initialize_billing_tables(connection) -> None:
             """
             CREATE INDEX IF NOT EXISTS idx_app_asaas_webhook_events_status
             ON app_asaas_webhook_events (processing_status, received_at)
+            """
+        )
+        cursor.execute(
+            """
+            ALTER TABLE app_asaas_webhook_events
+            DROP CONSTRAINT IF EXISTS app_asaas_webhook_events_processing_status_check
+            """
+        )
+        cursor.execute(
+            """
+            ALTER TABLE app_asaas_webhook_events
+            ADD CONSTRAINT app_asaas_webhook_events_processing_status_check
+            CHECK (processing_status IN ('pending', 'processed', 'failed', 'review'))
             """
         )
