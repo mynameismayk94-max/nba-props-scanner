@@ -259,7 +259,7 @@ def create_billing_checkout(payload: BillingCheckoutRequest, request: Request):
 
                 cursor.execute(
                     """
-                    SELECT checkout_url
+                    SELECT provider_checkout_id, checkout_url
                     FROM app_billing_checkouts
                     WHERE user_id = %s AND status = 'pending'
                     ORDER BY created_at DESC
@@ -270,11 +270,20 @@ def create_billing_checkout(payload: BillingCheckoutRequest, request: Request):
                 existing_checkout = cursor.fetchone()
                 if existing_checkout:
                     if billing_type == "CREDIT_CARD":
+                        client = AsaasClient()
+                        checkout_host = (
+                            "https://sandbox.asaas.com"
+                            if client.environment == "sandbox"
+                            else "https://asaas.com"
+                        )
+                        checkout_url = (
+                            f"{checkout_host}/checkoutSession/show?id={existing_checkout[0]}"
+                        )
                         return {
                             "ok": True,
                             "status": "pending",
                             "billing_type": billing_type,
-                            "checkout_url": existing_checkout[0],
+                            "checkout_url": checkout_url,
                             "message": "Você já possui uma contratação aguardando conclusão.",
                         }
                     raise HTTPException(
@@ -321,9 +330,13 @@ def create_billing_checkout(payload: BillingCheckoutRequest, request: Request):
                             },
                         }
                     )
+                    checkout_host = (
+                        "https://sandbox.asaas.com"
+                        if client.environment == "sandbox"
+                        else "https://asaas.com"
+                    )
                     checkout_url = (
-                        "https://asaas.com/checkoutSession/show?id="
-                        + checkout["id"]
+                        f"{checkout_host}/checkoutSession/show?id={checkout['id']}"
                     )
                     cursor.execute(
                         """
@@ -1646,4 +1659,3 @@ def retry_failed_asaas_webhook_events(
             status_code=503,
             detail="Não foi possível reprocessar os eventos com falha.",
         ) from None
-
