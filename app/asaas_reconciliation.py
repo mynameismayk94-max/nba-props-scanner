@@ -188,14 +188,22 @@ def _sync_subscription_event(cursor, event_type: str, payload: dict[str, Any], c
         return "review"
 
     if event_type == "SUBSCRIPTION_DELETED":
+        customer_id = item.get("customer")
+        if not isinstance(customer_id, str) or not customer_id:
+            return "review"
         cursor.execute(
             """
-            UPDATE app_subscriptions
-            SET status = 'canceled', canceled_at = COALESCE(canceled_at, NOW()),
+            UPDATE app_subscriptions s
+            SET status = 'canceled',
+                canceled_at = COALESCE(s.canceled_at, NOW()),
                 updated_at = NOW()
-            WHERE provider_subscription_id = %s
+            FROM app_billing_customers bc
+            WHERE s.provider_subscription_id = %s
+              AND bc.user_id = s.user_id
+              AND bc.provider = 'asaas'
+              AND bc.provider_customer_id = %s
             """,
-            (provider_id,),
+            (provider_id, customer_id),
         )
         return "processed" if cursor.rowcount else "review"
 
