@@ -124,7 +124,7 @@ def _ensure_local_subscription(cursor, subscription: dict[str, Any]) -> tuple[in
         """
         SELECT id, external_reference
         FROM app_billing_checkouts
-        WHERE user_id = %s AND status = 'pending'
+        WHERE user_id = %s AND status IN ('pending', 'paid')
         ORDER BY created_at DESC
         FOR UPDATE
         """,
@@ -401,6 +401,6 @@ def reconcile_asaas_event(cursor, event_type: str, payload: dict[str, Any], clie
 
     if event_type.startswith("PAYMENT_"):
         status, granted = _sync_payment_event(cursor, payload, client)
-        return {"status": status, "access_granted": granted}
+        return {"status": status, "access_granted": granted, "financial_payment_confirmed": status == "processed" and str((payload.get("payment") or {}).get("status") or "").upper() in PAID_PAYMENT_STATUSES}
 
     return {"status": "review", "access_granted": False}
