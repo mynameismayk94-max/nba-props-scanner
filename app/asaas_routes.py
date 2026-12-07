@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+from datetime import datetime, timezone
 
 import psycopg
 
@@ -514,9 +515,7 @@ def billing_customer_status(request: Request):
                     entitlement
                     and entitlement[0] == "active"
                     and entitlement[1] is not None
-                    and entitlement[1] > __import__("datetime").datetime.now(
-                        __import__("datetime").timezone.utc
-                    )
+                    and entitlement[1] > datetime.now(timezone.utc)
                 )
         return {
             "ok": True,
