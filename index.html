@@ -520,9 +520,10 @@
   body.auth-required .auth-close { display: none; }
   #customer-account-open { background: #064e3b; border: 1px solid rgba(52,211,153,.3); color: #a7f3d0; white-space: nowrap; }
   #billing-onboarding-notice { position: relative; z-index: 5; }
-  #billing-profile-modal { display: none; position: fixed; inset: 0; z-index: 90; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.72); overflow-y: auto; }
+  #billing-profile-modal { display: none; position: fixed; inset: 0; z-index: 90; align-items: flex-start; justify-content: center; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); background: rgba(0,0,0,.72); overflow-y: auto; overscroll-behavior: contain; }
   #billing-profile-modal.open { display: flex; }
-  .billing-profile-panel { width: 100%; max-width: 460px; max-height: calc(100vh - 32px); overflow-y: auto; background: #111827; border: 1px solid #263244; border-radius: 16px; padding: 20px; box-shadow: 0 24px 80px rgba(0,0,0,.5); }
+  .billing-profile-panel { width: 100%; max-width: 460px; max-height: calc(100vh - 24px); max-height: calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom))); min-height: 0; margin: auto 0; overflow-y: auto; overscroll-behavior: contain; background: #111827; border: 1px solid #263244; border-radius: 16px; padding: 16px; box-shadow: 0 24px 80px rgba(0,0,0,.5); }
+  .billing-profile-panel > .billing-profile-header { position: sticky; top: -16px; z-index: 2; margin: -16px -16px 12px; padding: 16px 16px 10px; background: #111827; border-bottom: 1px solid #263244; }
   .billing-field { display: block; width: 100%; min-width: 0; background: #090d16; border: 1px solid #374151; color: #f9fafb; border-radius: 8px; padding: 10px 11px; font-size: 13px; outline: none; }
   .billing-field:focus { border-color: #10b981; box-shadow: 0 0 0 2px rgba(16,185,129,.12); }
   .billing-label { display: block; margin: 0 0 5px; color: #9ca3af; font-size: 10px; font-weight: 700; }
@@ -620,7 +621,7 @@
 
 <div id="billing-profile-modal" role="dialog" aria-modal="true" aria-labelledby="billing-profile-title">
   <section class="billing-profile-panel">
-    <div class="flex items-start justify-between gap-4 mb-4">
+    <div class="billing-profile-header flex items-start justify-between gap-4">
       <div>
         <h2 id="billing-profile-title" class="text-white text-base font-extrabold">Minha conta</h2>
         <p class="text-gray-400 text-[11px] mt-1">Etapa necessária para contratar seu plano NBA Props Analytics.</p>
@@ -2954,8 +2955,8 @@ if (contextRankingWrap) {
         return;
       }
       document.getElementById('billing-pending-title').textContent = 'Você já tem uma cobrança em aberto';
-      document.getElementById('billing-pending-description').textContent = 'Não é necessário criar outra assinatura. Recupere o boleto ou o Pix da cobrança existente.';
-      document.getElementById('billing-resume-payment').classList.remove('hidden');
+      document.getElementById('billing-pending-description').textContent = 'Encontramos sua cobrança. Utilize o QR Code, o código Pix ou o link do boleto abaixo para concluir o pagamento.';
+      document.getElementById('billing-resume-payment').classList.add('hidden');
       const bankSlipLink = document.getElementById('billing-bank-slip-link');
       const pixDetails = document.getElementById('billing-pix-details');
       const pixImage = document.getElementById('billing-pix-qr');
@@ -2991,7 +2992,36 @@ if (contextRankingWrap) {
       status.textContent = error.message;
     }
   };
-  document.getElementById('billing-resume-payment').addEventListener('click', loadPendingBillingPayment);
+  document.getElementById('billing-resume-payment').addEventListener('click', async () => {
+    const button = document.getElementById('billing-resume-payment');
+    button.disabled = true;
+    button.textContent = 'Atualizando cobrança...';
+    try {
+      await loadPendingBillingPayment();
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Recuperar cobrança pendente';
+    }
+  });
+  document.getElementById('billing-pix-copy-button').addEventListener('click', async () => {
+    const field = document.getElementById('billing-pix-copy');
+    const button = document.getElementById('billing-pix-copy-button');
+    if (!field.value) return;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(field.value);
+      } else {
+        field.focus();
+        field.select();
+        if (!document.execCommand('copy')) throw new Error('copy_failed');
+      }
+      button.textContent = 'Código Pix copiado!';
+    } catch (_) {
+      field.focus();
+      field.select();
+      button.textContent = 'Selecione e copie o código';
+    }
+  });
   const startBillingCheckout = async billingType => {
     const status = document.getElementById('billing-checkout-status');
     const link = document.getElementById('billing-checkout-link');
