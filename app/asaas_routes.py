@@ -664,6 +664,27 @@ def asaas_checkout_diagnostic(x_admin_key: str | None = Header(default=None)):
                     """
                 )
                 checkout = cursor.fetchone()
+                checkout_event = None
+                if checkout and checkout[0]:
+                    cursor.execute(
+                        """
+                        SELECT event_type,
+                               payload #>> '{checkout,status}' AS checkout_status,
+                               received_at
+                        FROM app_asaas_webhook_events
+                        WHERE event_type IN (
+                            'CHECKOUT_CREATED',
+                            'CHECKOUT_PAID',
+                            'CHECKOUT_CANCELED',
+                            'CHECKOUT_EXPIRED'
+                        )
+                          AND payload #>> '{checkout,id}' = %s
+                        ORDER BY received_at DESC, id DESC
+                        LIMIT 1
+                        """,
+                        (str(checkout[0]),),
+                    )
+                    checkout_event = cursor.fetchone()
 
         if not checkout or not checkout[0]:
             return {
@@ -697,10 +718,28 @@ def asaas_checkout_diagnostic(x_admin_key: str | None = Header(default=None)):
             "local_checkout_created_at": checkout[2].isoformat() if checkout[2] else None,
             "provider_payment_count": len(provider_payments),
             "payments": safe_payments,
-            "checkout_session_status_available": False,
+            "provider_checkout_status": (
+                str(checkout_event[1])[:40]
+                if checkout_event and checkout_event[1]
+                else None
+            ),
+            "checkout_status_source": (
+                "asaas_webhook_payload" if checkout_event and checkout_event[1]
+                else "unavailable"
+            ),
+            "checkout_status_event": checkout_event[0] if checkout_event else None,
+            "checkout_status_received_at": (
+                checkout_event[2].isoformat()
+                if checkout_event and checkout_event[2]
+                else None
+            ),
+            "checkout_session_status_available": bool(
+                checkout_event and checkout_event[1]
+            ),
             "message": (
-                "Consulta somente leitura de cobranças associadas à sessão. "
-                "A listagem de cobranças não informa o estado próprio da sessão Checkout."
+                "Consulta somente leitura. O status do Checkout é obtido do evento "
+                "mais recente recebido do Asaas para esta sessão; a listagem de cobranças "
+                "é apresentada separadamente."
             ),
         }
     except AsaasConfigurationError:
