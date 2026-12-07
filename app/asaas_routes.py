@@ -31,6 +31,15 @@ def _process_asaas_webhooks_background() -> None:
     """Drain a small batch after the webhook has been durably acknowledged."""
     if os.getenv("ASAAS_WEBHOOK_PROCESSOR_ENABLED", "").lower() != "true":
         return
+    target = (
+        os.getenv("ASAAS_ENVIRONMENT", "").lower(),
+        os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/"),
+    )
+    if target not in {
+        ("sandbox", "https://nba-props-scanner-staging.onrender.com"),
+        ("production", "https://nba-props-scanner.onrender.com"),
+    }:
+        return
     try:
         with _get_database_connection() as connection:
             result = process_pending_webhook_events(connection, limit=25)
