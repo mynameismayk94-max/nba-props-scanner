@@ -1,127 +1,81 @@
-"""Conservative, idempotent Asaas webhook queue processor.
-
-Only checkout lifecycle events that cannot grant access are applied automatically.
-Payment, subscription and paid-checkout events are held for explicit reconciliation.
-"""
+"""Idempotent Asaas webhook queue processor."""
 from __future__ import annotations
 
 from typing import Any
+
+from app.asaas_client import AsaasClient
+from app.asaas_reconciliation import reconcile_asaas_event
 
 
 def process_pending_webhook_events(connection, limit: int = 25) -> dict[str, Any]:
     """Process a bounded batch while locking rows against concurrent workers."""
     limit = max(1, min(int(limit), 100))
     counts = {"processed": 0, "review": 0, "failed": 0}
-    with connection.cursor() as cursor:
-        cursor.execute(
-            """
-            SELECT id, event_type, payload
-            FROM app_asaas_webhook_events
-            WHERE processing_status = 'pending'
-            ORDER BY received_at, id
-            LIMIT %s
-            FOR UPDATE SKIP LOCKED
-            """,
-            (limit,),
-        )
-        rows = cursor.fetchall()
-
-        for event_row_id, event_type, payload in rows:
-            status = "review"
-            error = None
-            try:
-                if not isinstance(payload, dict):
-                    raise ValueError("Payload armazenado em formato inválido.")
-
-                if event_type == "LOCAL_WEBHOOK_SELF_TEST":
-                    status = "processed"
-
-                elif event_type in {
-                    "CHECKOUT_CREATED",
-                    "CHECKOUT_CANCELED",
-                    "CHECKOUT_EXPIRED",
-                }:
-                    checkout = payload.get("checkout")
-                    checkout_id = checkout.get("id") if isinstance(checkout, dict) else None
-                    if not isinstance(checkout_id, str) or not checkout_id.strip():
-                        raise ValueError("Evento de checkout sem identificador válido.")
-
-                    if event_type == "CHECKOUT_CREATED":
-                        cursor.execute(
-                            """
-                            SELECT 1 FROM app_billing_checkouts
-                            WHERE provider_checkout_id = %s
-                            LIMIT 1
-                            """,
-                            (checkout_id,),
-                        )
-                        if cursor.fetchone() is None:
-                            status = "review"
-                            error = "Checkout não encontrado no cadastro local."
-                        else:
-                            status = "processed"
-                    else:
-                        local_status = (
-                            "canceled" if event_type == "CHECKOUT_CANCELED" else "expired"
-                        )
-                        cursor.execute(
-                            """
-                            UPDATE app_billing_checkouts
-                            SET status = %s, updated_at = NOW()
-                            WHERE provider_checkout_id = %s
-                              AND status IN ('pending', 'active')
-                            """,
-                            (local_status, checkout_id),
-                        )
-                        if cursor.rowcount == 0:
-                            cursor.execute(
-                                """
-                                SELECT status FROM app_billing_checkouts
-                                WHERE provider_checkout_id = %s
-                                LIMIT 1
-                                """,
-                                (checkout_id,),
-                            )
-                            existing = cursor.fetchone()
-                            if existing is None:
-                                status = "review"
-                                error = "Checkout não encontrado no cadastro local."
-                            elif existing[0] == local_status:
-                                status = "processed"
-                            else:
-                                status = "review"
-                                error = "Estado local divergente; requer conciliação."
-                        else:
-                            status = "processed"
-
-                elif event_type == "CHECKOUT_PAID":
-                    status = "review"
-                    error = "Checkout pago requer conciliação de pagamento e assinatura; acesso não liberado."
-
-                elif event_type.startswith("PAYMENT_") or event_type.startswith("SUBSCRIPTION_"):
-                    status = "review"
-                    error = "Evento financeiro requer conciliação específica; acesso não liberado."
-
-                else:
-                    status = "review"
-                    error = "Tipo de evento ainda não possui regra de processamento."
-
-            except Exception:
-                status = "failed"
-                error = "Falha ao validar ou aplicar evento; revisar payload e vínculo local."
-
+    access_granted_count = 0
+    financial_payment_confirmed_count = 0
+    client = None
+    try:
+        with connection.cursor() as cursor:
             cursor.execute(
                 """
-                UPDATE app_asaas_webhook_events
-                SET processing_status = %s,
-                    attempts = attempts + 1,
-                    processed_at = CASE WHEN %s = 'processed' THEN NOW() ELSE NULL END,
-                    last_error = %s
-                WHERE id = %s AND processing_status = 'pending'
+                SELECT id, event_type, payload
+                FROM app_asaas_webhook_events
+                WHERE processing_status = 'pending'
+                ORDER BY received_at, id
+                LIMIT %s
+                FOR UPDATE SKIP LOCKED
                 """,
-                (status, status, error, event_row_id),
+                (limit,),
             )
-            counts[status] += 1
+            rows = cursor.fetchall()
+
+            for event_row_id, event_type, payload in rows:
+                status = "review"
+                error = None
+                try:
+                    if not isinstance(payload, dict):
+                        raise ValueError("Invalid stored webhook payload.")
+
+                    if event_type.startswith(("PAYMENT_", "SUBSCRIPTION_")):
+                        if client is None:
+                            client = AsaasClient()
+
+                    outcome = reconcile_asaas_event(
+                        cursor, event_type, payload, client
+                    )
+                    status = outcome.get("status", "review")
+                    if status not in counts:
+                        status = "review"
+                    if status == "review":
+                        error = "Evento sem vínculo local seguro ou fora das regras comerciais."
+                    if status == "processed" and outcome.get("access_granted"):
+                        access_granted_count += 1
+                    if status == "processed" and event_type.startswith("PAYMENT_"):
+                        payment = payload.get("payment")
+                        if isinstance(payment, dict):
+                            # The provider API is queried by the reconciler; only the
+                            # confirmed/received payment path can create an entitlement.
+                            if event_type in {"PAYMENT_CONFIRMED", "PAYMENT_RECEIVED"}:
+                                financial_payment_confirmed_count += 1
+                except Exception:
+                    status = "failed"
+                    error = "Falha na conciliação com o provedor; evento preservado para revisão."
+
+                cursor.execute(
+                    """
+                    UPDATE app_asaas_webhook_events
+                    SET processing_status = %s,
+                        attempts = attempts + 1,
+                        processed_at = CASE WHEN %s = 'processed' THEN NOW() ELSE NULL END,
+                        last_error = %s
+                    WHERE id = %s AND processing_status = 'pending'
+                    """,
+                    (status, status, error, event_row_id),
+                )
+                counts[status] += 1
+    finally:
+        if client is not None:
+            client.close()
 
     return {
         "ok": True,
@@ -129,6 +83,6 @@ def process_pending_webhook_events(connection, limit: int = 25) -> dict[str, Any
         "review_count": counts["review"],
         "failed_count": counts["failed"],
         "examined_count": sum(counts.values()),
-        "access_granted": False,
-        "financial_payment_confirmed": False,
+        "access_granted_count": access_granted_count,
+        "financial_payment_confirmed_count": financial_payment_confirmed_count,
     }
