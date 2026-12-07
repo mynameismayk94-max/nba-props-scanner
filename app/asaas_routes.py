@@ -15,6 +15,7 @@ from app.asaas_client import (
     AsaasClient,
     AsaasConfigurationError,
 )
+from app.asaas_webhook_processor import process_pending_webhook_events
 
 router = APIRouter()
 
@@ -1175,3 +1176,39 @@ def asaas_webhook_self_test(x_admin_key: str | None = Header(default=None)):
             status_code=503,
             detail="Não foi possível concluir o teste interno do webhook.",
         ) from None
+
+@router.post("/internal/billing/asaas-webhook-process")
+def process_asaas_webhook_queue(
+    limit: int = 25,
+    x_admin_key: str | None = Header(default=None),
+):
+    """Manually process a bounded webhook batch; staging-only and no access grants."""
+    configured_key = os.getenv("ADMIN_API_KEY")
+    if not configured_key:
+        raise HTTPException(
+            status_code=503, detail="Autenticação administrativa não configurada."
+        )
+    if not x_admin_key or not secrets.compare_digest(x_admin_key, configured_key):
+        raise HTTPException(status_code=401, detail="Acesso não autorizado.")
+    if os.getenv("ASAAS_WEBHOOK_PROCESSOR_ENABLED", "").lower() != "true":
+        raise HTTPException(status_code=403, detail="Processador não habilitado.")
+    if os.getenv("ASAAS_ENVIRONMENT", "").lower() != "sandbox":
+        raise HTTPException(status_code=403, detail="Processamento permitido somente no Sandbox.")
+    if os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/") != (
+        "https://nba-props-scanner-staging.onrender.com"
+    ):
+        raise HTTPException(status_code=403, detail="Ambiente não autorizado.")
+
+    if limit < 1 or limit > 100:
+        raise HTTPException(status_code=422, detail="O limite deve ficar entre 1 e 100.")
+
+    try:
+        with _get_database_connection() as connection:
+            result = process_pending_webhook_events(connection, limit=limit)
+        return result
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível processar a fila de webhooks agora.",
+        ) from None
+
