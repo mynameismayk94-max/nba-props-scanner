@@ -710,6 +710,7 @@ def billing_customer_status(request: Request):
             "ok": True,
             "registered": registered,
             "access_active": access_active,
+            "billing_access_enforced": os.getenv("BILLING_ACCESS_ENFORCEMENT", "false").lower() == "true",
             "access_until": entitlement[1].isoformat() if entitlement and entitlement[1] else None,
             "message": (
                 "Assinatura ativa. Seu acesso está liberado."
