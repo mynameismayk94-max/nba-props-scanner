@@ -19,8 +19,8 @@ def process_pending_webhook_events(connection, limit: int = 25) -> dict[str, Any
             FROM app_asaas_webhook_events
             WHERE processing_status = 'pending'
             ORDER BY received_at, id
-            FOR UPDATE SKIP LOCKED
             LIMIT %s
+            FOR UPDATE SKIP LOCKED
             """,
             (limit,),
         )
