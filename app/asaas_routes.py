@@ -631,6 +631,99 @@ def asaas_webhook_diagnostic(x_admin_key: str | None = Header(default=None)):
         ) from None
 
 
+@router.get("/internal/billing/asaas-checkout-diagnostic")
+def asaas_checkout_diagnostic(x_admin_key: str | None = Header(default=None)):
+    """Read-only staging diagnostic for payments associated with the latest local Checkout."""
+    configured_key = os.getenv("ADMIN_API_KEY")
+    if not configured_key:
+        raise HTTPException(
+            status_code=503, detail="Autenticação administrativa não configurada."
+        )
+    if not x_admin_key or not secrets.compare_digest(x_admin_key, configured_key):
+        raise HTTPException(status_code=401, detail="Acesso não autorizado.")
+
+    staging_url = "https://nba-props-scanner-staging.onrender.com"
+    if (
+        os.getenv("ASAAS_ENVIRONMENT", "").lower() != "sandbox"
+        or os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/") != staging_url
+    ):
+        raise HTTPException(
+            status_code=404, detail="Diagnóstico disponível somente no staging Sandbox."
+        )
+
+    client = None
+    try:
+        with _get_database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT provider_checkout_id, status, created_at
+                    FROM app_billing_checkouts
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """
+                )
+                checkout = cursor.fetchone()
+
+        if not checkout or not checkout[0]:
+            return {
+                "ok": True,
+                "read_only": True,
+                "local_checkout_found": False,
+                "provider_payment_count": 0,
+                "payments": [],
+                "message": "Nenhum checkout local foi encontrado para consultar.",
+            }
+
+        client = AsaasClient()
+        provider_payments = client.list_checkout_payments(str(checkout[0]))
+        safe_payments = [
+            {
+                "status": str(payment.get("status") or "")[:40] or None,
+                "billing_type": str(payment.get("billingType") or "")[:40] or None,
+                "value": str(payment.get("value")) if payment.get("value") is not None else None,
+                "date_created": payment.get("dateCreated"),
+                "due_date": payment.get("dueDate"),
+                "has_subscription": bool(payment.get("subscription")),
+            }
+            for payment in provider_payments[:100]
+        ]
+        return {
+            "ok": True,
+            "read_only": True,
+            "environment": "sandbox",
+            "local_checkout_found": True,
+            "local_checkout_status": checkout[1],
+            "local_checkout_created_at": checkout[2].isoformat() if checkout[2] else None,
+            "provider_payment_count": len(provider_payments),
+            "payments": safe_payments,
+            "checkout_session_status_available": False,
+            "message": (
+                "Consulta somente leitura de cobranças associadas à sessão. "
+                "A listagem de cobranças não informa o estado próprio da sessão Checkout."
+            ),
+        }
+    except AsaasConfigurationError:
+        raise HTTPException(
+            status_code=503, detail="Configuração do Asaas incompleta."
+        ) from None
+    except AsaasAPIError:
+        raise HTTPException(
+            status_code=502,
+            detail="Não foi possível consultar as cobranças associadas ao Checkout no Asaas Sandbox.",
+        ) from None
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível concluir o diagnóstico do Checkout agora.",
+        ) from None
+    finally:
+        if client is not None:
+            client.close()
+
+
 @router.get("/billing/account/diagnostic")
 def billing_account_diagnostic(request: Request):
     """Read-only billing status for the authenticated account; never calls Asaas."""
