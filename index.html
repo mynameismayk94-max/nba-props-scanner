@@ -631,6 +631,11 @@
       <div class="text-emerald-300 text-sm font-bold">Cadastro financeiro concluído</div>
       <p class="text-gray-300 text-xs mt-1 leading-relaxed">Plano completo NBA Props Analytics por <strong>R$ 34,90/mês</strong>. Escolha como deseja contratar. O acesso só será ativado após confirmação do pagamento.</p>
       <button type="button" id="billing-profile-edit" class="secondary w-full mt-3">Atualizar dados cadastrais</button>
+      <div id="billing-pending-payment" class="hidden mt-4 rounded-lg border border-amber-700/60 bg-amber-950/20 p-3">
+        <div class="text-amber-200 text-xs font-bold">Você já tem uma cobrança em aberto</div>
+        <p class="text-gray-300 text-xs mt-1">Não é necessário criar outra assinatura. Recupere o boleto ou o Pix da cobrança existente.</p>
+        <button type="button" id="billing-resume-payment" class="w-full mt-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold px-4 py-2.5">Recuperar cobrança pendente</button>
+      </div>
       <div id="billing-plan-actions" class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4">
         <button type="button" id="billing-pay-card" class="rounded-lg border border-gray-600 bg-gray-900 text-gray-200 hover:bg-gray-800 hover:border-gray-500 text-xs font-extrabold px-4 py-3">Cartão de crédito · recorrência mensal</button>
         <button type="button" id="billing-pay-boleto" class="rounded-lg border border-gray-600 bg-gray-900 text-gray-200 hover:bg-gray-800 hover:border-gray-500 text-xs font-extrabold px-4 py-3">Boleto mensal</button>
@@ -2915,14 +2920,60 @@ if (contextRankingWrap) {
     billingComplete.classList.remove('hidden');
     document.getElementById('billing-profile-title').textContent = 'Minha assinatura';
     const planActions = document.getElementById('billing-plan-actions');
+    document.getElementById('billing-pending-payment').classList.add('hidden');
     if (billingAccessActive) {
       planActions.classList.add('hidden');
       billingMessage('Sua assinatura está ativa até ' + (billingAccessUntil ? new Date(billingAccessUntil).toLocaleDateString('pt-BR') : 'a próxima renovação') + '.');
     } else {
       planActions.classList.remove('hidden');
-      billingMessage('Escolha uma forma de pagamento para contratar o plano mensal de R$ 34,90. O acesso será liberado após a confirmação financeira.');
+      billingMessage('Verificando se existe uma cobrança pendente...');
+      loadPendingBillingPayment();
     }
   };
+  const loadPendingBillingPayment = async () => {
+    const pendingBox = document.getElementById('billing-pending-payment');
+    const planActions = document.getElementById('billing-plan-actions');
+    const status = document.getElementById('billing-checkout-status');
+    try {
+      const response = await fetch('/billing/pending-payment', {credentials:'same-origin'});
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || 'Não foi possível recuperar a cobrança.');
+      if (!result.has_pending_payment || !result.payment) {
+        pendingBox.classList.add('hidden');
+        planActions.classList.remove('hidden');
+        if (result.message) status.textContent = result.message;
+        return;
+      }
+      const payment = result.payment;
+      const bankSlipLink = document.getElementById('billing-bank-slip-link');
+      const pixDetails = document.getElementById('billing-pix-details');
+      const pixImage = document.getElementById('billing-pix-qr');
+      const pixCopy = document.getElementById('billing-pix-copy');
+      document.getElementById('billing-checkout-link').classList.add('hidden');
+      bankSlipLink.classList.add('hidden');
+      pixDetails.classList.add('hidden');
+      pixImage.classList.add('hidden');
+      pixCopy.value = '';
+      if (payment.bank_slip_url || payment.invoice_url) {
+        bankSlipLink.href = payment.bank_slip_url || payment.invoice_url;
+        bankSlipLink.classList.remove('hidden');
+      }
+      if (payment.pix_copy_paste || payment.pix_qr_code_image) {
+        pixDetails.classList.remove('hidden');
+        if (payment.pix_qr_code_image) {
+          pixImage.src = 'data:image/png;base64,' + payment.pix_qr_code_image;
+          pixImage.classList.remove('hidden');
+        }
+        pixCopy.value = payment.pix_copy_paste || '';
+      }
+      planActions.classList.add('hidden');
+      pendingBox.classList.remove('hidden');
+      status.textContent = result.message || 'Cobrança pendente recuperada.';
+    } catch(error) {
+      status.textContent = error.message;
+    }
+  };
+  document.getElementById('billing-resume-payment').addEventListener('click', loadPendingBillingPayment);
   const startBillingCheckout = async billingType => {
     const status = document.getElementById('billing-checkout-status');
     const link = document.getElementById('billing-checkout-link');
