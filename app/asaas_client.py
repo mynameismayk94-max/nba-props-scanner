@@ -188,6 +188,17 @@ class AsaasClient:
             raise AsaasAPIError(200, "Asaas did not return a checkout identifier")
         return result
 
+    def list_checkout_payments(self, checkout_id: str) -> list[dict[str, Any]]:
+        """List payments associated with one Checkout session (read-only reconciliation)."""
+        if not checkout_id or len(checkout_id) > 100 or any(ch.isspace() for ch in checkout_id):
+            raise ValueError("Invalid Asaas checkout identifier.")
+        query = urlencode({"checkoutSession": checkout_id, "limit": 100, "offset": 0})
+        result = self.request("GET", f"payments?{query}")
+        payments = result.get("data") or []
+        if not isinstance(payments, list):
+            raise AsaasAPIError(200, "Asaas returned an unexpected payment list")
+        return [item for item in payments if isinstance(item, dict)]
+
     def create_subscription(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Create a recurring subscription; payment confirmation is asynchronous."""
         result = self.request("POST", "subscriptions", payload)
