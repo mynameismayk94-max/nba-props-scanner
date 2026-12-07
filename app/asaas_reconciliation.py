@@ -261,9 +261,13 @@ def _sync_payment_event(cursor, payload: dict[str, Any], client) -> tuple[str, b
         return "review", False, False
 
     billing_type = str(payment.get("billingType") or "").upper()
+    subscription_billing_type = str(subscription.get("billingType") or "").upper()
+    if billing_type == "RECEIVED_IN_CASH" and subscription_billing_type == "BOLETO":
+        # Asaas may identify a boleto settled in cash by the settlement method.
+        billing_type = "BOLETO"
     if billing_type not in {"CREDIT_CARD", "BOLETO"}:
         return "review", False, False
-    if billing_type != str(subscription.get("billingType") or "").upper():
+    if billing_type != subscription_billing_type:
         return "review", False, False
 
     status = str(payment.get("status") or "PENDING").upper()
