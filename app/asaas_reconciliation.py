@@ -226,26 +226,26 @@ def _sync_payment_event(cursor, payload: dict[str, Any], client) -> tuple[str, b
         return "review", False, False
     payment_id = item.get("id")
     if not isinstance(payment_id, str) or not payment_id:
-        return "review", False
+        return "review", False, False
 
     payment = client.get_payment(payment_id)
     if payment.get("id") != payment_id:
-        return "review", False
+        return "review", False, False
     provider_subscription_id = payment.get("subscription")
     if not isinstance(provider_subscription_id, str) or not provider_subscription_id:
-        return "review", False
+        return "review", False, False
 
     subscription = client.get_subscription(provider_subscription_id)
     if subscription.get("id") != provider_subscription_id or not _valid_plan_subscription(subscription):
-        return "review", False
+        return "review", False, False
     if payment.get("customer") != subscription.get("customer"):
-        return "review", False
+        return "review", False, False
     if _money(payment.get("value")) != PLAN_AMOUNT:
-        return "review", False
+        return "review", False, False
 
     local = _ensure_local_subscription(cursor, subscription)
     if not local:
-        return "review", False
+        return "review", False, False
     local_subscription_id, user_id = local
 
     cursor.execute(
@@ -258,13 +258,13 @@ def _sync_payment_event(cursor, payload: dict[str, Any], client) -> tuple[str, b
     )
     customer = cursor.fetchone()
     if not customer or customer[0] != payment.get("customer"):
-        return "review", False
+        return "review", False, False
 
     billing_type = str(payment.get("billingType") or "").upper()
     if billing_type not in {"CREDIT_CARD", "BOLETO"}:
-        return "review", False
+        return "review", False, False
     if billing_type != str(subscription.get("billingType") or "").upper():
-        return "review", False
+        return "review", False, False
 
     status = str(payment.get("status") or "PENDING").upper()
     cursor.execute(
@@ -297,7 +297,7 @@ def _sync_payment_event(cursor, payload: dict[str, Any], client) -> tuple[str, b
         ),
     )
     if cursor.rowcount != 1:
-        return "review", False
+        return "review", False, False
 
     if status in PAID_PAYMENT_STATUSES:
         next_due = subscription.get("nextDueDate")
