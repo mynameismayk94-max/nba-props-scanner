@@ -7,7 +7,7 @@ import secrets
 
 import psycopg
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.asaas_client import (
@@ -25,6 +25,28 @@ def _get_database_connection():
     if not database_url:
         raise RuntimeError("Banco de dados não configurado.")
     return psycopg.connect(database_url, connect_timeout=10)
+
+
+def _process_asaas_webhooks_background() -> None:
+    """Drain a small batch after the webhook has been durably acknowledged."""
+    if os.getenv("ASAAS_WEBHOOK_PROCESSOR_ENABLED", "").lower() != "true":
+        return
+    client = None
+    try:
+        with _get_database_connection() as connection:
+            result = process_pending_webhook_events(connection, limit=10)
+        import logging
+        logging.getLogger(__name__).info(
+            "Asaas webhook batch completed: processed=%s review=%s failed=%s",
+            result.get("processed_count", 0),
+            result.get("review_count", 0),
+            result.get("failed_count", 0),
+        )
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception(
+            "Asaas webhook background processing failed."
+        )
 
 
 @router.get("/internal/billing/asaas-check")
@@ -63,7 +85,7 @@ def check_asaas_connection(x_admin_key: str | None = Header(default=None)):
 
 
 @router.post("/webhooks/asaas")
-async def receive_asaas_webhook(request: Request):
+async def receive_asaas_webhook(request: Request, background_tasks: BackgroundTasks):
     """Authenticate and durably enqueue Asaas events; business processing is separate."""
     configured_token = os.getenv("ASAAS_WEBHOOK_TOKEN", "")
     if (
@@ -133,6 +155,7 @@ async def receive_asaas_webhook(request: Request):
                     ),
                 )
                 inserted = cursor.fetchone() is not None
+        background_tasks.add_task(_process_asaas_webhooks_background)
         return {
             "ok": True,
             "received": True,
