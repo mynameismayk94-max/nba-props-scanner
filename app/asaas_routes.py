@@ -1249,12 +1249,7 @@ def asaas_webhook_self_test(x_admin_key: str | None = Header(default=None)):
             detail="Não foi possível concluir o teste interno do webhook.",
         ) from None
 
-@router.post("/internal/billing/asaas-webhook-process")
-def process_asaas_webhook_queue(
-    limit: int = 25,
-    x_admin_key: str | None = Header(default=None),
-):
-    """Manually reconcile a bounded webhook batch in the staging Sandbox."""
+def _validate_webhook_processor_admin(x_admin_key: str | None) -> None:
     configured_key = os.getenv("ADMIN_API_KEY")
     if not configured_key:
         raise HTTPException(
@@ -1264,16 +1259,26 @@ def process_asaas_webhook_queue(
         raise HTTPException(status_code=401, detail="Acesso não autorizado.")
     if os.getenv("ASAAS_WEBHOOK_PROCESSOR_ENABLED", "").lower() != "true":
         raise HTTPException(status_code=403, detail="Processador não habilitado.")
-    if os.getenv("ASAAS_ENVIRONMENT", "").lower() != "sandbox":
-        raise HTTPException(status_code=403, detail="Processamento permitido somente no Sandbox.")
-    if os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/") != (
-        "https://nba-props-scanner-staging.onrender.com"
-    ):
-        raise HTTPException(status_code=403, detail="Ambiente não autorizado.")
 
+    environment = os.getenv("ASAAS_ENVIRONMENT", "").lower()
+    external_url = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+    allowed_targets = {
+        ("sandbox", "https://nba-props-scanner-staging.onrender.com"),
+        ("production", "https://nba-props-scanner.onrender.com"),
+    }
+    if (environment, external_url) not in allowed_targets:
+        raise HTTPException(status_code=403, detail="Ambiente de faturamento não autorizado.")
+
+
+@router.post("/internal/billing/asaas-webhook-process")
+def process_asaas_webhook_queue(
+    limit: int = 25,
+    x_admin_key: str | None = Header(default=None),
+):
+    """Manually reconcile a bounded webhook batch in an explicitly matched environment."""
+    _validate_webhook_processor_admin(x_admin_key)
     if limit < 1 or limit > 100:
         raise HTTPException(status_code=422, detail="O limite deve ficar entre 1 e 100.")
-
     try:
         with _get_database_connection() as connection:
             result = process_pending_webhook_events(connection, limit=limit)
@@ -1282,5 +1287,47 @@ def process_asaas_webhook_queue(
         raise HTTPException(
             status_code=503,
             detail="Não foi possível processar a fila de webhooks agora.",
+        ) from None
+
+
+@router.post("/internal/billing/asaas-webhook-retry-failed")
+def retry_failed_asaas_webhook_events(
+    limit: int = 25,
+    x_admin_key: str | None = Header(default=None),
+):
+    """Requeue only failed events for an explicit, audited administrative retry."""
+    _validate_webhook_processor_admin(x_admin_key)
+    if limit < 1 or limit > 100:
+        raise HTTPException(status_code=422, detail="O limite deve ficar entre 1 e 100.")
+    try:
+        with _get_database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    WITH picked AS (
+                        SELECT id
+                        FROM app_asaas_webhook_events
+                        WHERE processing_status = 'failed'
+                        ORDER BY received_at, id
+                        LIMIT %s
+                        FOR UPDATE SKIP LOCKED
+                    )
+                    UPDATE app_asaas_webhook_events AS events
+                    SET processing_status = 'pending',
+                        processed_at = NULL,
+                        last_error = NULL
+                    FROM picked
+                    WHERE events.id = picked.id
+                    RETURNING events.id
+                    """,
+                    (limit,),
+                )
+                retried_count = len(cursor.fetchall())
+            result = process_pending_webhook_events(connection, limit=limit)
+        return {"ok": True, "retried_count": retried_count, **result}
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível reprocessar os eventos com falha.",
         ) from None
 
