@@ -247,6 +247,25 @@ def _sync_payment_event(cursor, payload: dict[str, Any], client) -> tuple[str, b
     if not local:
         return "review", False, False
     local_subscription_id, user_id = local
+    cursor.execute(
+        """
+        UPDATE app_subscriptions
+        SET status = %s,
+            next_due_date = COALESCE(%s::date, next_due_date),
+            canceled_at = CASE WHEN %s = 'canceled'
+                               THEN COALESCE(canceled_at, NOW())
+                               ELSE canceled_at END,
+            updated_at = NOW()
+        WHERE id = %s AND user_id = %s
+        """,
+        (
+            _provider_subscription_status(subscription.get("status")),
+            subscription.get("nextDueDate"),
+            _provider_subscription_status(subscription.get("status")),
+            local_subscription_id,
+            user_id,
+        ),
+    )
 
     cursor.execute(
         """
