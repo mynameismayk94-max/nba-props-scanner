@@ -2907,12 +2907,21 @@ if (contextRankingWrap) {
   const billingHeaderButton = document.getElementById('customer-billing-open');
   const billingNoticeButton = document.getElementById('billing-onboarding-open');
   let billingCustomerRegistered = null;
-  const showBillingComingSoon = () => {
+  let billingAccessActive = false;
+  let billingAccessUntil = null;
+  const showBillingOptions = () => {
     billingModal.classList.add('open');
     billingForm.classList.add('hidden');
     billingComplete.classList.remove('hidden');
     document.getElementById('billing-profile-title').textContent = 'Minha assinatura';
-    billingMessage('Escolha uma forma de pagamento para iniciar a contratação.');
+    const planActions = document.getElementById('billing-plan-actions');
+    if (billingAccessActive) {
+      planActions.classList.add('hidden');
+      billingMessage('Sua assinatura está ativa até ' + (billingAccessUntil ? new Date(billingAccessUntil).toLocaleDateString('pt-BR') : 'a próxima renovação') + '.');
+    } else {
+      planActions.classList.remove('hidden');
+      billingMessage('Escolha uma forma de pagamento para contratar o plano mensal de R$ 34,90. O acesso será liberado após a confirmação financeira.');
+    }
   };
   const startBillingCheckout = async billingType => {
     const status = document.getElementById('billing-checkout-status');
@@ -3000,11 +3009,17 @@ if (contextRankingWrap) {
       if (!response.ok) throw new Error('status unavailable');
       billingNotice.classList.remove('hidden');
       billingCustomerRegistered = Boolean(result.registered);
+      billingAccessActive = Boolean(result.access_active);
+      billingAccessUntil = result.access_until || null;
       billingHeaderButton.textContent = billingCustomerRegistered ? 'Minha assinatura' : 'Completar cadastro';
       billingNoticeButton.textContent = billingCustomerRegistered ? 'Ver planos e formas de pagamento' : 'Completar cadastro';
+      if (billingAccessActive) {
+        billingNotice.classList.add('hidden');
+        return;
+      }
       if (result.registered) {
         billingNoticeTitle.textContent = 'Cadastro financeiro concluído';
-        billingNoticeDescription.textContent = 'Seus dados já estão vinculados. A próxima etapa será escolher a forma de pagamento e contratar o plano. A contratação estará disponível em breve; o cadastro, sozinho, ainda não ativa uma assinatura.';
+        billingNoticeDescription.textContent = 'Seus dados já estão vinculados. Escolha cartão de crédito ou boleto para contratar o plano mensal de R$ 34,90. O acesso será liberado somente após a confirmação do pagamento.';
         billingNotice.classList.remove('border-amber-700/60', 'bg-amber-950/30');
         billingNotice.classList.add('border-emerald-700/60', 'bg-emerald-950/20');
       } else {
@@ -3018,13 +3033,13 @@ if (contextRankingWrap) {
     }
   };
   billingNoticeButton.addEventListener('click', () => {
-    if (billingCustomerRegistered === true) showBillingComingSoon();
+    if (billingCustomerRegistered === true) showBillingOptions();
     else billingHeaderButton.click();
   });
 
   billingHeaderButton.addEventListener('click', async () => {
     if (billingCustomerRegistered === true) {
-      showBillingComingSoon();
+      showBillingOptions();
       return;
     }
     document.getElementById('billing-profile-title').textContent = 'Completar cadastro';
