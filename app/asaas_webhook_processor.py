@@ -78,6 +78,8 @@ def process_pending_webhook_events(connection, limit: int = 25) -> dict[str, Any
         "review_count": counts["review"],
         "failed_count": counts["failed"],
         "examined_count": sum(counts.values()),
+        "access_granted": access_granted_count > 0,
+        "financial_payment_confirmed": financial_payment_confirmed_count > 0,
         "access_granted_count": access_granted_count,
         "financial_payment_confirmed_count": financial_payment_confirmed_count,
     }
