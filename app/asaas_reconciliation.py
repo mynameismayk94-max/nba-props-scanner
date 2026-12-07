@@ -59,15 +59,19 @@ def _ensure_local_subscription(cursor, subscription: dict[str, Any]) -> tuple[in
 
     cursor.execute(
         """
-        SELECT id, user_id
-        FROM app_subscriptions
-        WHERE provider_subscription_id = %s
-        FOR UPDATE
+        SELECT s.id, s.user_id, bc.provider_customer_id
+        FROM app_subscriptions s
+        JOIN app_billing_customers bc
+          ON bc.user_id = s.user_id AND bc.provider = 'asaas'
+        WHERE s.provider_subscription_id = %s
+        FOR UPDATE OF s
         """,
         (provider_id,),
     )
     existing = cursor.fetchone()
     if existing:
+        if existing[2] != customer_id:
+            return None
         return int(existing[0]), int(existing[1])
 
     external_reference = str(subscription.get("externalReference") or "")
@@ -80,15 +84,19 @@ def _ensure_local_subscription(cursor, subscription: dict[str, Any]) -> tuple[in
     if local_id is not None:
         cursor.execute(
             """
-            SELECT id, user_id
-            FROM app_subscriptions
-            WHERE id = %s AND provider_subscription_id IS NULL
-            FOR UPDATE
+            SELECT s.id, s.user_id, bc.provider_customer_id
+            FROM app_subscriptions s
+            JOIN app_billing_customers bc
+              ON bc.user_id = s.user_id AND bc.provider = 'asaas'
+            WHERE s.id = %s AND s.provider_subscription_id IS NULL
+            FOR UPDATE OF s
             """,
             (local_id,),
         )
         existing = cursor.fetchone()
         if existing:
+            if existing[2] != customer_id:
+                return None
             cursor.execute(
                 """
                 UPDATE app_subscriptions
