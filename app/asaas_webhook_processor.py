@@ -50,13 +50,8 @@ def process_pending_webhook_events(connection, limit: int = 25) -> dict[str, Any
                         error = "Evento sem vínculo local seguro ou fora das regras comerciais."
                     if status == "processed" and outcome.get("access_granted"):
                         access_granted_count += 1
-                    if status == "processed" and event_type.startswith("PAYMENT_"):
-                        payment = payload.get("payment")
-                        if isinstance(payment, dict):
-                            # The provider API is queried by the reconciler; only the
-                            # confirmed/received payment path can create an entitlement.
-                            if event_type in {"PAYMENT_CONFIRMED", "PAYMENT_RECEIVED"}:
-                                financial_payment_confirmed_count += 1
+                    if status == "processed" and outcome.get("financial_payment_confirmed"):
+                        financial_payment_confirmed_count += 1
                 except Exception:
                     status = "failed"
                     error = "Falha na conciliação com o provedor; evento preservado para revisão."
