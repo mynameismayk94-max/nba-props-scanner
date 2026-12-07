@@ -220,7 +220,7 @@ def _sync_subscription_event(cursor, event_type: str, payload: dict[str, Any], c
     return "processed"
 
 
-def _sync_payment_event(cursor, payload: dict[str, Any], client) -> tuple[str, bool, bool]:
+def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client) -> tuple[str, bool, bool]:
     item = payload.get("payment")
     if not isinstance(item, dict):
         return "review", False, False
@@ -290,6 +290,16 @@ def _sync_payment_event(cursor, payload: dict[str, Any], client) -> tuple[str, b
         return "review", False, False
 
     status = str(payment.get("status") or "PENDING").upper()
+    forced_revocation_events = {
+        "PAYMENT_REFUNDED",
+        "PAYMENT_PARTIALLY_REFUNDED",
+        "PAYMENT_RECEIVED_IN_CASH_UNDONE",
+        "PAYMENT_CHARGEBACK_REQUESTED",
+        "PAYMENT_CHARGEBACK_DISPUTE",
+        "PAYMENT_AWAITING_CHARGEBACK_REVERSAL",
+    }
+    if event_type in forced_revocation_events:
+        status = event_type.removeprefix("PAYMENT_")
     cursor.execute(
         """
         INSERT INTO app_payments
@@ -426,7 +436,7 @@ def reconcile_asaas_event(cursor, event_type: str, payload: dict[str, Any], clie
         }
 
     if event_type.startswith("PAYMENT_"):
-        status, granted, confirmed = _sync_payment_event(cursor, payload, client)
+        status, granted, confirmed = _sync_payment_event(cursor, event_type, payload, client)
         return {"status": status, "access_granted": granted, "financial_payment_confirmed": confirmed}
 
     return {"status": "review", "access_granted": False}
