@@ -632,8 +632,8 @@
       <p class="text-gray-300 text-xs mt-1 leading-relaxed">Plano completo NBA Props Analytics por <strong>R$ 34,90/mês</strong>. Escolha como deseja contratar. O acesso só será ativado após confirmação do pagamento.</p>
       <button type="button" id="billing-profile-edit" class="secondary w-full mt-3">Atualizar dados cadastrais</button>
       <div id="billing-pending-payment" class="hidden mt-4 rounded-lg border border-amber-700/60 bg-amber-950/20 p-3">
-        <div class="text-amber-200 text-xs font-bold">Você já tem uma cobrança em aberto</div>
-        <p class="text-gray-300 text-xs mt-1">Não é necessário criar outra assinatura. Recupere o boleto ou o Pix da cobrança existente.</p>
+        <div id="billing-pending-title" class="text-amber-200 text-xs font-bold">Você já tem uma cobrança em aberto</div>
+        <p id="billing-pending-description" class="text-gray-300 text-xs mt-1">Não é necessário criar outra assinatura. Recupere o boleto ou o Pix da cobrança existente.</p>
         <button type="button" id="billing-resume-payment" class="w-full mt-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold px-4 py-2.5">Recuperar cobrança pendente</button>
       </div>
       <div id="billing-plan-actions" class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4">
@@ -2939,11 +2939,22 @@ if (contextRankingWrap) {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.detail || 'Não foi possível recuperar a cobrança.');
       if (!result.has_pending_payment) {
-        pendingBox.classList.add('hidden');
-        planActions.classList.remove('hidden');
+        if (result.subscription_in_progress) {
+          planActions.classList.add('hidden');
+          pendingBox.classList.remove('hidden');
+          document.getElementById('billing-pending-title').textContent = 'Pagamento em processamento';
+          document.getElementById('billing-pending-description').textContent = result.message || 'A cobrança não está mais pendente. Estamos aguardando a confirmação e atualização da assinatura.';
+          document.getElementById('billing-resume-payment').classList.add('hidden');
+        } else {
+          pendingBox.classList.add('hidden');
+          planActions.classList.remove('hidden');
+        }
         if (result.message) status.textContent = result.message;
         return;
       }
+      document.getElementById('billing-pending-title').textContent = 'Você já tem uma cobrança em aberto';
+      document.getElementById('billing-pending-description').textContent = 'Não é necessário criar outra assinatura. Recupere o boleto ou o Pix da cobrança existente.';
+      document.getElementById('billing-resume-payment').classList.remove('hidden');
       const bankSlipLink = document.getElementById('billing-bank-slip-link');
       const pixDetails = document.getElementById('billing-pix-details');
       const pixImage = document.getElementById('billing-pix-qr');
