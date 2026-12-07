@@ -1,8 +1,8 @@
 """Small, isolated Asaas API client.
 
-The client defaults to Sandbox and never performs automatic retries. It is not
-called during application startup, so billing-provider availability cannot
-prevent the Scanner or authentication service from starting.
+The client requires an explicit Sandbox or Production environment and never
+performs automatic retries. It is not called during application startup, so
+provider availability cannot prevent the Scanner or authentication service from starting.
 """
 from __future__ import annotations
 
