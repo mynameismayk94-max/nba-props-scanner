@@ -348,7 +348,15 @@ def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client
         return "review", False, False
 
     if status in PAID_PAYMENT_STATUSES:
-        next_due = subscription.get("nextDueDate")
+        # Anchor the paid period to the actual settlement date when Asaas
+        # provides it. For overdue payments, this avoids granting a period
+        # that has already elapsed based only on the original due date.
+        paid_on = (
+            payment.get("paymentDate")
+            or payment.get("confirmedDate")
+            or payment.get("clientPaymentDate")
+            or payment.get("dueDate")
+        )
         cursor.execute(
             """
             INSERT INTO app_user_entitlements
@@ -357,7 +365,8 @@ def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client
             VALUES (
                 %s, %s, 'active',
                 COALESCE(
-                    ((%s::date + INTERVAL '1 day')::timestamp
+                    ((COALESCE(%s::date, CURRENT_DATE) + INTERVAL '1 month'
+                        + INTERVAL '1 day')::timestamp
                         AT TIME ZONE 'America/Sao_Paulo'),
                     NOW() + INTERVAL '30 days'
                 ),
@@ -374,7 +383,7 @@ def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client
                 provider_payment_id = EXCLUDED.provider_payment_id,
                 updated_at = NOW()
             """,
-            (user_id, PLAN_CODE, next_due, provider_subscription_id, payment_id),
+            (user_id, PLAN_CODE, paid_on, provider_subscription_id, payment_id),
         )
         return "processed", True, True
 
