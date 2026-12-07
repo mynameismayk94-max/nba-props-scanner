@@ -1667,8 +1667,8 @@ function renderizarResultados(){
     html += '<div class="scanner-mobile-detail-grid">';
     html += '<div class="scanner-mobile-detail-item"><div class="scanner-mobile-detail-label">L5 · jogos</div><div class="scanner-mobile-detail-value">' + participacoes(p.games_last5) + '/5</div></div>';
     html += '<div class="scanner-mobile-detail-item"><div class="scanner-mobile-detail-label">L10 · jogos</div><div class="scanner-mobile-detail-value">' + participacoes(p.games_last10) + '/10</div></div>';
-    html += '<div class="scanner-mobile-detail-item"><div class="scanner-mobile-detail-label">Defesa L5</div><div class="scanner-mobile-detail-value">' + numero(proj5) + ' · ' + escapeHtml(status5 || '—') + '</div></div>';
-    html += '<div class="scanner-mobile-detail-item"><div class="scanner-mobile-detail-label">Defesa L10</div><div class="scanner-mobile-detail-value">' + numero(proj10) + ' · ' + escapeHtml(status10 || '—') + '</div></div>';
+    html += '<div class="scanner-mobile-detail-item"><div class="scanner-mobile-detail-label">Defesa L5</div><div class="scanner-mobile-detail-value">' + numero(proj5) + ' · <span class="' + classeContextoDefensivo(status5) + '">' + escapeHtml(status5 || '—') + '</span></div></div>';
+    html += '<div class="scanner-mobile-detail-item"><div class="scanner-mobile-detail-label">Defesa L10</div><div class="scanner-mobile-detail-value">' + numero(proj10) + ' · <span class="' + classeContextoDefensivo(status10) + '">' + escapeHtml(status10 || '—') + '</span></div></div>';
     html += '</div>';
 
     html += '<div class="scanner-mobile-context">';
