@@ -508,6 +508,159 @@ def _validate_billing_origin(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Origem não autorizada.")
 
 
+
+@router.get("/billing/pending-payment")
+def billing_pending_payment(request: Request):
+    """Recover the authenticated user's latest unpaid Asaas subscription payment."""
+    user = getattr(request.state, "customer", None)
+    if not user or not user.get("id"):
+        raise HTTPException(status_code=401, detail="Entre na sua conta para continuar.")
+
+    client = None
+    try:
+        with _get_database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT id, provider_subscription_id, status, billing_type
+                    FROM app_subscriptions
+                    WHERE user_id = %s
+                      AND status IN ('pending', 'overdue')
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """,
+                    (int(user["id"]),),
+                )
+                subscription = cursor.fetchone()
+                if not subscription:
+                    return {
+                        "ok": True,
+                        "has_pending_payment": False,
+                        "message": "Nenhuma cobrança pendente foi encontrada.",
+                    }
+
+                local_subscription_id, provider_subscription_id, subscription_status, billing_type = subscription
+                cursor.execute(
+                    """
+                    SELECT provider_payment_id, status, due_date, invoice_url,
+                           bank_slip_url, pix_copy_paste, pix_qr_code_image,
+                           pix_expires_at
+                    FROM app_payments
+                    WHERE user_id = %s AND subscription_id = %s
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """,
+                    (int(user["id"]), local_subscription_id),
+                )
+                saved_payment = cursor.fetchone()
+
+        client = AsaasClient()
+        payment = None
+        if saved_payment:
+            try:
+                payment = client.get_payment(str(saved_payment[0]))
+            except AsaasAPIError:
+                # Preserve the saved recovery links if Asaas is temporarily unavailable.
+                payment = None
+
+        if payment is None and provider_subscription_id:
+            try:
+                generated = client.list_subscription_payments(str(provider_subscription_id))
+                if generated:
+                    payment = generated[0]
+            except AsaasAPIError:
+                payment = None
+
+        if payment is None:
+            if not saved_payment:
+                return {
+                    "ok": True,
+                    "has_pending_payment": False,
+                    "message": "A assinatura existe, mas o Asaas ainda não disponibilizou a primeira cobrança. Tente recuperar novamente em instantes.",
+                }
+            payment_details = {
+                "status": saved_payment[1],
+                "due_date": saved_payment[2].isoformat() if saved_payment[2] else None,
+                "invoice_url": saved_payment[3],
+                "bank_slip_url": saved_payment[4],
+                "pix_copy_paste": saved_payment[5],
+                "pix_qr_code_image": saved_payment[6],
+                "pix_expires_at": saved_payment[7].isoformat() if saved_payment[7] else None,
+            }
+            provider_status = str(saved_payment[1] or "").upper()
+        else:
+            provider_status = str(payment.get("status") or "").upper()
+            pix_details = None
+            if str(payment.get("billingType") or billing_type).upper() == "BOLETO" and payment.get("id"):
+                try:
+                    pix_details = client.get_payment_pix_qr_code(str(payment["id"]))
+                except AsaasAPIError:
+                    pix_details = None
+
+            payment_details = {
+                "status": provider_status,
+                "due_date": payment.get("dueDate"),
+                "invoice_url": payment.get("invoiceUrl"),
+                "bank_slip_url": payment.get("bankSlipUrl"),
+                "pix_copy_paste": (pix_details or {}).get("payload") or (saved_payment[5] if saved_payment else None),
+                "pix_qr_code_image": (pix_details or {}).get("encodedImage") or (saved_payment[6] if saved_payment else None),
+                "pix_expires_at": (pix_details or {}).get("expirationDate") or (saved_payment[7].isoformat() if saved_payment and saved_payment[7] else None),
+            }
+            if payment.get("id"):
+                with _get_database_connection() as connection:
+                    with connection.cursor() as cursor:
+                        cursor.execute(
+                            """
+                            INSERT INTO app_payments
+                                (subscription_id, user_id, provider_payment_id,
+                                 external_reference, billing_type, amount, status,
+                                 due_date, invoice_url, bank_slip_url,
+                                 pix_copy_paste, pix_qr_code_image, pix_expires_at)
+                            VALUES (%s, %s, %s, %s, 'BOLETO', %s, %s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (provider_payment_id) DO UPDATE SET
+                                status = EXCLUDED.status,
+                                due_date = EXCLUDED.due_date,
+                                invoice_url = COALESCE(EXCLUDED.invoice_url, app_payments.invoice_url),
+                                bank_slip_url = COALESCE(EXCLUDED.bank_slip_url, app_payments.bank_slip_url),
+                                pix_copy_paste = COALESCE(EXCLUDED.pix_copy_paste, app_payments.pix_copy_paste),
+                                pix_qr_code_image = COALESCE(EXCLUDED.pix_qr_code_image, app_payments.pix_qr_code_image),
+                                pix_expires_at = COALESCE(EXCLUDED.pix_expires_at, app_payments.pix_expires_at),
+                                updated_at = NOW()
+                            """,
+                            (
+                                local_subscription_id, int(user["id"]), payment["id"],
+                                payment.get("externalReference"), payment.get("value") or PLAN_AMOUNT,
+                                provider_status or "PENDING", payment.get("dueDate"),
+                                payment.get("invoiceUrl"), payment.get("bankSlipUrl"),
+                                payment_details["pix_copy_paste"], payment_details["pix_qr_code_image"],
+                                payment_details["pix_expires_at"],
+                            ),
+                        )
+
+        pending_statuses = {"PENDING", "OVERDUE", "AWAITING_RISK_ANALYSIS"}
+        has_pending_payment = provider_status in pending_statuses
+        return {
+            "ok": True,
+            "has_pending_payment": has_pending_payment,
+            "subscription_status": subscription_status,
+            "payment": payment_details if has_pending_payment else None,
+            "message": (
+                "Encontramos sua cobrança pendente. Você pode retomar o pagamento abaixo."
+                if has_pending_payment else
+                "A cobrança não está mais pendente. Atualize a situação da assinatura para conferir a confirmação do pagamento."
+            ),
+        }
+    except HTTPException:
+        raise
+    except AsaasConfigurationError:
+        raise HTTPException(status_code=503, detail="Configuração do Asaas incompleta.") from None
+    except Exception:
+        raise HTTPException(status_code=503, detail="Não foi possível recuperar a cobrança agora.") from None
+    finally:
+        if client is not None:
+            client.close()
+
+
 @router.get("/billing/customer/status")
 def billing_customer_status(request: Request):
     """Return whether the authenticated user already has an Asaas customer link."""
