@@ -1115,7 +1115,6 @@ def asaas_webhook_self_test(x_admin_key: str | None = Header(default=None)):
         len(configured_token) < 32
         or len(configured_token) > 255
         or any(character.isspace() for character in configured_token)
-        or not secrets.compare_digest(configured_token, configured_token)
     ):
         raise HTTPException(
             status_code=503,
