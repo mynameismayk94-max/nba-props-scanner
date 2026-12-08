@@ -741,6 +741,11 @@
       <h2 class="text-xs font-bold text-white uppercase tracking-wide">Auditoria independente</h2>
       <p class="text-[10px] text-gray-400">Acompanhe a qualidade dos dados e das métricas usando somente os registros da auditoria independente, a partir de 16/11/2026. O histórico operacional anterior permanece preservado, mas não compõe estes indicadores.</p>
     </div>
+    <div id="audit-subscription-gate" class="hidden rounded-lg border border-amber-700/60 bg-amber-950/30 p-3" role="status" aria-live="polite">
+      <div class="text-xs font-bold text-amber-200">Plano não ativo</div>
+      <p class="mt-1 text-[11px] leading-relaxed text-gray-300">Para acessar as pesquisas e análises do NBA Props Analytics, conclua a contratação e aguarde a confirmação do pagamento.</p>
+      <button type="button" data-subscription-open class="mt-2 rounded-md bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white">Ver planos e formas de pagamento</button>
+    </div>
 
     <div class="glass-panel p-3 space-y-3">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1033,6 +1038,11 @@
       <h2 class="text-xs font-bold text-white uppercase tracking-wide mb-1">Central de Contexto NBA</h2>
       <p class="text-[10px] text-gray-400">Explore o que cada defesa permite por posição. Esta área é independente do Scanner e da Auditoria.</p>
     </div>
+    <div id="context-subscription-gate" class="hidden rounded-lg border border-amber-700/60 bg-amber-950/30 p-3" role="status" aria-live="polite">
+      <div class="text-xs font-bold text-amber-200">Plano não ativo</div>
+      <p class="mt-1 text-[11px] leading-relaxed text-gray-300">Para acessar as pesquisas e análises do NBA Props Analytics, conclua a contratação e aguarde a confirmação do pagamento.</p>
+      <button type="button" data-subscription-open class="mt-2 rounded-md bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white">Ver planos e formas de pagamento</button>
+    </div>
 
     <div class="glass-panel p-3 space-y-3">
       <div class="context-secondary-grid">
@@ -1157,7 +1167,27 @@ let gapAuditData = null;
 let auditCohort = 'all';
 let auditMode = 'daily';
 
+function billingAccessBlocked() {
+  return window.npaBillingAccessEnforced === true && window.npaBillingAccessActive !== true;
+}
+
+function showModuleSubscriptionGates() {
+  const blocked = billingAccessBlocked();
+  ['tab-history', 'tab-context'].forEach((sectionId, index) => {
+    const section = document.getElementById(sectionId);
+    if (!section) return;
+    const gate = document.getElementById(index === 0 ? 'audit-subscription-gate' : 'context-subscription-gate');
+    if (gate) gate.classList.toggle('hidden', !blocked);
+    section.querySelectorAll('button, input, select, textarea').forEach(control => {
+      if (control.hasAttribute('data-subscription-open')) return;
+      control.disabled = blocked;
+      control.setAttribute('aria-disabled', blocked ? 'true' : 'false');
+    });
+  });
+}
+
 function setAuditMode(mode) {
+  if (billingAccessBlocked()) return;
   if (!['daily', 'range', 'all'].includes(mode)) return;
   auditMode = mode;
   const descriptions = {
@@ -1174,6 +1204,7 @@ function setAuditMode(mode) {
 }
 
 function setAuditCohort(cohort) {
+  if (billingAccessBlocked()) return;
   if (!['top10', 'all'].includes(cohort)) return;
   const changed = auditCohort !== cohort;
   auditCohort = cohort;
@@ -2293,6 +2324,7 @@ function fetchGapValidationForCurrentAuditFilters() {
 }
 
 async function fetchGapValidation(market, dateFrom, dateTo) {
+  if (billingAccessBlocked()) return;
   const requestId = ++gapValidationRequestId;
   const summaryTable = document.getElementById('gap-summary-table');
   const note = document.getElementById('gap-audit-note');
@@ -2316,6 +2348,7 @@ async function fetchGapValidation(market, dateFrom, dateTo) {
   }
 }
 async function consultarDiagnosticoSnapshots() {
+  if (billingAccessBlocked()) return;
   const date = document.getElementById('audit-selected-date')?.value;
   const output = document.getElementById('audit-snapshot-diagnostics-output');
   const button = document.getElementById('audit-snapshot-diagnostics-btn');
@@ -2377,6 +2410,7 @@ async function consultarDiagnosticoSnapshots() {
 }
 
 async function fetchHistoryValidation() {
+  if (billingAccessBlocked()) return;
   const market = document.getElementById('hist-market').value;
   let dateFrom = null, dateTo = null;
   if (auditMode === 'daily') {
@@ -2636,6 +2670,7 @@ function mostrarProgressoContexto(mensagem, detalhe = 'Isso pode levar alguns se
 }
 
 async function atualizarContextoHojeEConsultar() {
+  if (billingAccessBlocked()) return;
   const contextDate = document.getElementById('context-date');
   const status = document.getElementById('context-status');
   const today = new Date().toLocaleDateString('en-CA');
@@ -2676,6 +2711,7 @@ async function atualizarContextoHojeEConsultar() {
 }
 
 async function carregarRankingContexto() {
+  if (billingAccessBlocked()) return;
   limparDetalheContexto();
   const requestId = ++contextRankingRequestId;
   const p = contextoParams();
@@ -2724,6 +2760,7 @@ async function carregarRankingContexto() {
 }
 
 async function carregarDetalheContexto(team) {
+  if (billingAccessBlocked()) return;
   const p = contextoParams();
   const requestId = ++contextDetailRequestId;
   contextSelectedTeam = team;
@@ -3127,6 +3164,7 @@ if (contextRankingWrap) {
       billingAccessEnforced = Boolean(result.billing_access_enforced);
       window.npaBillingAccessEnforced = billingAccessEnforced;
       window.npaBillingAccessActive = billingAccessActive;
+      showModuleSubscriptionGates();
       const scannerGate = document.getElementById('scanner-subscription-gate');
       if (scannerGate) scannerGate.classList.toggle('hidden', !billingAccessEnforced || billingAccessActive);
       billingAccessUntil = result.access_until || null;
@@ -3152,6 +3190,9 @@ if (contextRankingWrap) {
     }
   };
   document.getElementById('scanner-subscription-open').addEventListener('click', () => billingHeaderButton.click());
+  document.querySelectorAll('[data-subscription-open]').forEach(button =>
+    button.addEventListener('click', () => billingHeaderButton.click())
+  );
 
   billingNoticeButton.addEventListener('click', () => {
     if (billingCustomerRegistered === true) showBillingOptions();
