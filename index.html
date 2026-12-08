@@ -185,6 +185,12 @@
   button.secondary { background: #374151; color: #f3f4f6; }
   button.analisar { background: #059669; color: white; padding: 4px 8px; font-size: 11px; height: auto; }
 
+  /* Ações dos avisos de assinatura: manter o verde do produto também no toque/foco. */
+  .subscription-gate-button { background: #047857; color: #fff; border: 1px solid rgba(52, 211, 153, .35); -webkit-tap-highlight-color: transparent; }
+  .subscription-gate-button:hover { background: #059669; }
+  .subscription-gate-button:active { background: #065f46; }
+  .subscription-gate-button:focus-visible { outline: 2px solid rgba(16, 185, 129, .65); outline-offset: 2px; }
+
   /* Moldura visual para seleção de estatísticas */
   .market-box { background: rgba(3, 7, 18, 0.6); border: 1px solid #1f2937; border-radius: 8px; padding: 10px; margin-top: 6px; }
 
@@ -694,7 +700,7 @@
       <div>
         <h2 class="text-xs font-bold text-white uppercase tracking-wide">🔎 Scanner Estatístico</h2>
         <p class="text-[10px] text-gray-400">Escolha o mercado para executar a triagem.</p>
-        <div id="scanner-subscription-gate" class="hidden mt-2 rounded-lg border border-amber-700/60 bg-amber-950/30 p-3" role="status" aria-live="polite"><div class="text-xs font-bold text-amber-200">Plano não ativo</div><p class="mt-1 text-[11px] leading-relaxed text-gray-300">Para acessar as pesquisas e análises do NBA Props Analytics, conclua a contratação e aguarde a confirmação do pagamento.</p><button id="scanner-subscription-open" type="button" class="mt-2 rounded-md bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white">Ver planos e formas de pagamento</button></div>
+        <div id="scanner-subscription-gate" class="hidden mt-2 rounded-lg border border-amber-700/60 bg-amber-950/30 p-3" role="status" aria-live="polite"><div class="text-xs font-bold text-amber-200">Plano não ativo</div><p class="mt-1 text-[11px] leading-relaxed text-gray-300">Para acessar as pesquisas e análises do NBA Props Analytics, conclua a contratação e aguarde a confirmação do pagamento.</p><button id="scanner-subscription-open" type="button" class="subscription-gate-button mt-2 rounded-md bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white">Ver planos e formas de pagamento</button></div>
       </div>
 
       <!-- Moldura visual envolvendo os botões -->
@@ -746,7 +752,7 @@
     <div id="audit-subscription-gate" class="hidden rounded-lg border border-amber-700/60 bg-amber-950/30 p-3" role="status" aria-live="polite">
       <div class="text-xs font-bold text-amber-200">Plano não ativo</div>
       <p class="mt-1 text-[11px] leading-relaxed text-gray-300">Para acessar as pesquisas e análises do NBA Props Analytics, conclua a contratação e aguarde a confirmação do pagamento.</p>
-      <button type="button" data-subscription-open class="mt-2 rounded-md bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white">Ver planos e formas de pagamento</button>
+      <button type="button" data-subscription-open class="subscription-gate-button mt-2 rounded-md bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white">Ver planos e formas de pagamento</button>
     </div>
 
     <div class="glass-panel p-3 space-y-3">
@@ -1043,7 +1049,7 @@
     <div id="context-subscription-gate" class="hidden rounded-lg border border-amber-700/60 bg-amber-950/30 p-3" role="status" aria-live="polite">
       <div class="text-xs font-bold text-amber-200">Plano não ativo</div>
       <p class="mt-1 text-[11px] leading-relaxed text-gray-300">Para acessar as pesquisas e análises do NBA Props Analytics, conclua a contratação e aguarde a confirmação do pagamento.</p>
-      <button type="button" data-subscription-open class="mt-2 rounded-md bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white">Ver planos e formas de pagamento</button>
+      <button type="button" data-subscription-open class="subscription-gate-button mt-2 rounded-md bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white">Ver planos e formas de pagamento</button>
     </div>
 
     <div class="glass-panel p-3 space-y-3">
