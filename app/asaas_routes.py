@@ -709,6 +709,7 @@ def billing_pending_payment(request: Request):
             except AsaasAPIError:
                 payment = None
 
+        payment_confirmation_confirmed = False
         if payment is None:
             if not saved_payment:
                 return {
@@ -749,17 +750,20 @@ def billing_pending_payment(request: Request):
                 # The status endpoint is also a recovery path: never leave a paid
                 # Asaas charge waiting for a webhook that may have been reviewed.
                 with _get_database_connection() as connection:
-                    outcome = reconcile_asaas_event(
-                        connection.cursor(),
-                        "PAYMENT_RECEIVED",
-                        {"payment": {"id": str(payment["id"])}},
-                        client,
-                    )
+                    with connection.cursor() as cursor:
+                        outcome = reconcile_asaas_event(
+                            cursor,
+                            "PAYMENT_RECEIVED",
+                            {"payment": {"id": str(payment["id"])}},
+                            client,
+                        )
                 payment_confirmation_confirmed = (
                     outcome.get("status") == "processed"
                     and outcome.get("financial_payment_confirmed") is True
                     and outcome.get("access_granted") is True
                 )
+                if payment_confirmation_confirmed:
+                    subscription_status = "active"
             else:
                 payment_confirmation_confirmed = False
 
