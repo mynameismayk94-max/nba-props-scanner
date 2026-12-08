@@ -805,6 +805,7 @@ def billing_pending_payment(request: Request):
             "has_pending_payment": has_pending_payment,
             "subscription_in_progress": True,
             "subscription_status": subscription_status,
+            "access_granted": payment_confirmation_confirmed,
             "payment": payment_details if has_pending_payment else None,
             "message": (
                 "Encontramos sua cobrança pendente. Você pode retomar o pagamento abaixo."
