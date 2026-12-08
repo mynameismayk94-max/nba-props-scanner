@@ -261,7 +261,10 @@ def create_billing_checkout(payload: BillingCheckoutRequest, request: Request):
                     """
                     SELECT provider_checkout_id, checkout_url
                     FROM app_billing_checkouts
-                    WHERE user_id = %s AND status = 'pending'
+                    WHERE user_id = %s
+                      AND status = 'pending'
+                      AND created_at > NOW() - INTERVAL '24 hours'
+                      AND (expires_at IS NULL OR expires_at > NOW())
                     ORDER BY created_at DESC
                     LIMIT 1
                     """,
@@ -546,10 +549,45 @@ def billing_pending_payment(request: Request):
                 )
                 subscription = cursor.fetchone()
                 if not subscription:
+                    cursor.execute(
+                        """
+                        SELECT provider_checkout_id, checkout_url
+                        FROM app_billing_checkouts
+                        WHERE user_id = %s
+                          AND status = 'pending'
+                          AND created_at > NOW() - INTERVAL '24 hours'
+                          AND (expires_at IS NULL OR expires_at > NOW())
+                        ORDER BY created_at DESC
+                        LIMIT 1
+                        """,
+                        (int(user["id"]),),
+                    )
+                    pending_checkout = cursor.fetchone()
+                    if pending_checkout:
+                        checkout_id, checkout_url = pending_checkout
+                        client = AsaasClient()
+                        checkout_host = (
+                            "https://sandbox.asaas.com"
+                            if client.environment == "sandbox"
+                            else "https://asaas.com"
+                        )
+                        # Rebuild from the provider ID so Sandbox/Production hosts
+                        # cannot be mixed and never create a second checkout.
+                        checkout_url = (
+                            f"{checkout_host}/checkoutSession/show?id={checkout_id}"
+                        )
+                        return {
+                            "ok": True,
+                            "has_pending_payment": True,
+                            "checkout_pending": True,
+                            "checkout_url": checkout_url,
+                            "payment": None,
+                            "message": "Encontramos seu checkout ainda válido. Você pode continuar o pagamento no Asaas.",
+                        }
                     return {
                         "ok": True,
                         "has_pending_payment": False,
-                        "message": "Nenhuma cobrança pendente foi encontrada.",
+                        "message": "Nenhuma cobrança ou checkout pendente foi encontrado.",
                     }
 
                 local_subscription_id, provider_subscription_id, subscription_status, billing_type = subscription
