@@ -637,6 +637,7 @@
         <p id="billing-pending-description" class="text-gray-300 text-xs mt-1">Não é necessário criar outra assinatura. Recupere o boleto ou o Pix da cobrança existente.</p>
         <button type="button" id="billing-resume-payment" class="w-full mt-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold px-4 py-2.5">Recuperar cobrança pendente</button>
         <a id="billing-resume-checkout-link" class="hidden block w-full mt-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-center text-xs font-extrabold px-4 py-3" target="_blank" rel="noopener noreferrer">Continuar pagamento no Asaas</a>
+        <button type="button" id="billing-change-checkout-method" class="hidden w-full mt-2 rounded-lg border border-gray-600 bg-gray-900 text-gray-200 hover:bg-gray-800 text-xs font-bold px-4 py-2.5">Trocar forma de pagamento</button>
       </div>
       <div id="billing-plan-actions" class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4">
         <button type="button" id="billing-pay-card" class="rounded-lg border border-gray-600 bg-gray-900 text-gray-200 hover:bg-gray-800 hover:border-gray-500 text-xs font-extrabold px-4 py-3">Cartão de crédito · recorrência mensal</button>
@@ -2979,6 +2980,7 @@ if (contextRankingWrap) {
     const planActions = document.getElementById('billing-plan-actions');
     document.getElementById('billing-pending-payment').classList.add('hidden');
     document.getElementById('billing-resume-checkout-link').classList.add('hidden');
+    document.getElementById('billing-change-checkout-method').classList.add('hidden');
     document.getElementById('billing-checkout-link').classList.add('hidden');
     if (billingAccessActive) {
       planActions.classList.add('hidden');
@@ -3011,6 +3013,7 @@ if (contextRankingWrap) {
         document.getElementById('billing-checkout-link').classList.add('hidden');
         checkoutResumeLink.href = result.checkout_url;
         checkoutResumeLink.classList.remove('hidden');
+        document.getElementById('billing-change-checkout-method').classList.remove('hidden');
         status.textContent = result.message || 'Checkout pendente recuperado.';
         return;
       }
@@ -3076,6 +3079,30 @@ if (contextRankingWrap) {
     } finally {
       button.disabled = false;
       button.textContent = 'Recuperar cobrança pendente';
+    }
+  });
+  document.getElementById('billing-change-checkout-method').addEventListener('click', async () => {
+    const button = document.getElementById('billing-change-checkout-method');
+    const status = document.getElementById('billing-checkout-status');
+    button.disabled = true;
+    button.textContent = 'Cancelando checkout anterior...';
+    status.textContent = 'Solicitando ao Asaas o cancelamento do checkout atual. Nenhuma nova cobrança será criada antes da confirmação.';
+    try {
+      const response = await fetch('/billing/pending-checkout/cancel', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({})
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || 'Não foi possível cancelar o checkout anterior.');
+      status.textContent = result.message || 'Checkout anterior cancelado. Escolha a nova forma de pagamento.';
+      await loadPendingBillingPayment();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Trocar forma de pagamento';
     }
   });
   document.getElementById('billing-pix-copy-button').addEventListener('click', async () => {
