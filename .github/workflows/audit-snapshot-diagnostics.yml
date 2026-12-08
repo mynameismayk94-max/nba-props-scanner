@@ -1,4 +1,4 @@
-name: Diagnóstico somente leitura da Auditoria
+name: Diagnóstico somente leitura da Auditoria (Produção)
 
 on:
   workflow_dispatch:
@@ -12,23 +12,24 @@ permissions:
   contents: read
 
 concurrency:
-  group: audit-snapshot-diagnostics
+  group: audit-snapshot-diagnostics-production
   cancel-in-progress: false
 
 jobs:
   diagnostics:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Consultar diagnóstico no staging (somente leitura)
+      - name: Consultar diagnóstico da Auditoria na Produção (somente leitura)
         env:
           TARGET_DATE: ${{ inputs.target_date }}
-          STAGING_ADMIN_API_KEY: ${{ secrets.STAGING_ADMIN_API_KEY }}
+          PRODUCTION_ADMIN_API_KEY: ${{ secrets.PRODUCTION_ADMIN_API_KEY }}
         run: |
           set -euo pipefail
 
-          if [ -z "${STAGING_ADMIN_API_KEY:-}" ]; then
-            echo "::error::Secret STAGING_ADMIN_API_KEY não configurado."
+          if [ -z "${PRODUCTION_ADMIN_API_KEY:-}" ]; then
+            echo "::error::Secret PRODUCTION_ADMIN_API_KEY não configurado."
             exit 1
           fi
 
@@ -37,8 +38,8 @@ jobs:
             exit 1
           fi
 
-          API_BASE="https://nba-props-scanner-staging.onrender.com"
-          echo "Diagnóstico somente leitura da Auditoria"
+          API_BASE="https://nba-props-scanner.onrender.com"
+          echo "Diagnóstico somente leitura da Auditoria — Produção"
           echo "API: $API_BASE"
           echo "Data: $TARGET_DATE"
 
@@ -46,5 +47,5 @@ jobs:
             --retry 2 \
             --retry-delay 3 \
             --max-time 120 \
-            --header "X-Admin-Key: ${STAGING_ADMIN_API_KEY}" \
+            --header "X-Admin-Key: ${PRODUCTION_ADMIN_API_KEY}" \
             "${API_BASE}/audit-snapshot-diagnostics?date=${TARGET_DATE}"
