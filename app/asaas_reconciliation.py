@@ -235,6 +235,63 @@ def _sync_subscription_event(cursor, event_type: str, payload: dict[str, Any], c
     return "processed"
 
 
+def _find_local_subscription_for_payment(cursor, payment: dict[str, Any], client) -> tuple[int, int, dict[str, Any]] | None:
+    """Resolve a payment through its pre-existing local payment row, not a broad customer guess."""
+    payment_id = payment.get("id")
+    customer_id = payment.get("customer")
+    if not isinstance(payment_id, str) or not payment_id:
+        return None
+    cursor.execute(
+        """
+        SELECT p.subscription_id, p.user_id, p.billing_type, p.amount,
+               s.provider_subscription_id, s.amount, s.cycle,
+               bc.provider_customer_id
+        FROM app_payments p
+        JOIN app_subscriptions s
+          ON s.id = p.subscription_id AND s.user_id = p.user_id
+        JOIN app_billing_customers bc
+          ON bc.user_id = p.user_id AND bc.provider = 'asaas'
+        WHERE p.provider_payment_id = %s
+        FOR UPDATE OF p, s
+        """,
+        (payment_id,),
+    )
+    row = cursor.fetchone()
+    if not row:
+        return None
+
+    local_subscription_id, user_id, local_billing_type, local_amount, provider_subscription_id, subscription_amount, cycle, local_customer_id = row
+    if not provider_subscription_id or customer_id != local_customer_id:
+        return None
+    if _money(payment.get("value")) != PLAN_AMOUNT:
+        return None
+    if _money(local_amount) != PLAN_AMOUNT or _money(subscription_amount) != PLAN_AMOUNT:
+        return None
+    if str(cycle or "").upper() != "MONTHLY":
+        return None
+
+    payment_billing_type = str(payment.get("billingType") or "").upper()
+    local_billing_type = str(local_billing_type or "").upper()
+    if payment_billing_type == "RECEIVED_IN_CASH" and local_billing_type == "BOLETO":
+        payment_billing_type = "BOLETO"
+    if payment_billing_type != local_billing_type:
+        return None
+
+    event_subscription_id = payment.get("subscription")
+    if event_subscription_id and event_subscription_id != provider_subscription_id:
+        return None
+
+    subscription = client.get_subscription(str(provider_subscription_id))
+    if (
+        subscription.get("id") != provider_subscription_id
+        or subscription.get("customer") != local_customer_id
+        or not _valid_plan_subscription(subscription)
+        or str(subscription.get("billingType") or "").upper() != local_billing_type
+    ):
+        return None
+    return int(local_subscription_id), int(user_id), subscription
+
+
 def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client) -> tuple[str, bool, bool]:
     item = payload.get("payment")
     if not isinstance(item, dict):
@@ -247,21 +304,29 @@ def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client
     if payment.get("id") != payment_id:
         return "review", False, False
     provider_subscription_id = payment.get("subscription")
-    if not isinstance(provider_subscription_id, str) or not provider_subscription_id:
-        return "review", False, False
+    subscription = None
+    local = None
+    if isinstance(provider_subscription_id, str) and provider_subscription_id:
+        subscription = client.get_subscription(provider_subscription_id)
+        if (
+            subscription.get("id") == provider_subscription_id
+            and _valid_plan_subscription(subscription)
+            and payment.get("customer") == subscription.get("customer")
+            and _money(payment.get("value")) == PLAN_AMOUNT
+        ):
+            local = _ensure_local_subscription(cursor, subscription)
 
-    subscription = client.get_subscription(provider_subscription_id)
-    if subscription.get("id") != provider_subscription_id or not _valid_plan_subscription(subscription):
-        return "review", False, False
-    if payment.get("customer") != subscription.get("customer"):
-        return "review", False, False
-    if _money(payment.get("value")) != PLAN_AMOUNT:
-        return "review", False, False
-
-    local = _ensure_local_subscription(cursor, subscription)
+    # Some Asaas payment notifications omit the subscription relationship or
+    # cannot be resolved through externalReference. A unique local payment row
+    # created before checkout is an equally strong, narrower ownership link.
     if not local:
-        return "review", False, False
-    local_subscription_id, user_id = local
+        linked = _find_local_subscription_for_payment(cursor, payment, client)
+        if not linked:
+            return "review", False, False
+        local_subscription_id, user_id, subscription = linked
+        provider_subscription_id = subscription["id"]
+    else:
+        local_subscription_id, user_id = local
     cursor.execute(
         """
         UPDATE app_subscriptions

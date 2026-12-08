@@ -17,6 +17,7 @@ from app.asaas_client import (
     AsaasConfigurationError,
 )
 from app.asaas_webhook_processor import process_pending_webhook_events
+from app.asaas_reconciliation import reconcile_asaas_event
 
 router = APIRouter()
 
@@ -708,6 +709,7 @@ def billing_pending_payment(request: Request):
             except AsaasAPIError:
                 payment = None
 
+        payment_confirmation_confirmed = False
         if payment is None:
             if not saved_payment:
                 return {
@@ -744,6 +746,27 @@ def billing_pending_payment(request: Request):
                 "pix_qr_code_image": (pix_details or {}).get("encodedImage") or (saved_payment[6] if saved_payment else None),
                 "pix_expires_at": (pix_details or {}).get("expirationDate") or (saved_payment[7].isoformat() if saved_payment and saved_payment[7] else None),
             }
+            if payment.get("id") and provider_status in {"CONFIRMED", "RECEIVED"}:
+                # The status endpoint is also a recovery path: never leave a paid
+                # Asaas charge waiting for a webhook that may have been reviewed.
+                with _get_database_connection() as connection:
+                    with connection.cursor() as cursor:
+                        outcome = reconcile_asaas_event(
+                            cursor,
+                            "PAYMENT_RECEIVED",
+                            {"payment": {"id": str(payment["id"])}},
+                            client,
+                        )
+                payment_confirmation_confirmed = (
+                    outcome.get("status") == "processed"
+                    and outcome.get("financial_payment_confirmed") is True
+                    and outcome.get("access_granted") is True
+                )
+                if payment_confirmation_confirmed:
+                    subscription_status = "active"
+            else:
+                payment_confirmation_confirmed = False
+
             if payment.get("id"):
                 with _get_database_connection() as connection:
                     with connection.cursor() as cursor:
@@ -782,11 +805,16 @@ def billing_pending_payment(request: Request):
             "has_pending_payment": has_pending_payment,
             "subscription_in_progress": True,
             "subscription_status": subscription_status,
+            "access_granted": payment_confirmation_confirmed,
             "payment": payment_details if has_pending_payment else None,
             "message": (
                 "Encontramos sua cobrança pendente. Você pode retomar o pagamento abaixo."
                 if has_pending_payment else
-                "A cobrança não está mais pendente. Atualize a situação da assinatura para conferir a confirmação do pagamento."
+                "Pagamento confirmado pelo Asaas. Seu acesso está liberado."
+                if payment_confirmation_confirmed else
+                "O Asaas identificou uma atualização no pagamento. Estamos concluindo a conferência para liberar o acesso."
+                if provider_status in {"CONFIRMED", "RECEIVED"} else
+                "A cobrança não está mais pendente. Consulte a situação da assinatura para verificar o pagamento."
             ),
         }
     except HTTPException:
