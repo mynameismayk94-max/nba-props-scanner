@@ -343,8 +343,11 @@ def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client
                 provider_subscription_id or local_provider_subscription_id
             )
             if (
-                local_provider_subscription_id
-                and expected_provider_subscription_id == local_provider_subscription_id
+                expected_provider_subscription_id
+                and (
+                    local_provider_subscription_id is None
+                    or expected_provider_subscription_id == local_provider_subscription_id
+                )
                 and payment.get("customer") == local_customer_id
                 and _money(payment.get("value")) == PLAN_AMOUNT
                 and _money(local_amount) == PLAN_AMOUNT
@@ -362,8 +365,24 @@ def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client
                     and str(subscription.get("billingType") or "").upper() == local_billing
                     and normalized_billing == local_billing
                 ):
+                    if local_provider_subscription_id is None:
+                        cursor.execute(
+                            """
+                            UPDATE app_subscriptions
+                            SET provider_subscription_id = %s, updated_at = NOW()
+                            WHERE id = %s AND user_id = %s
+                              AND provider_subscription_id IS NULL
+                            """,
+                            (
+                                expected_provider_subscription_id,
+                                int(local_id),
+                                int(local_user_id),
+                            ),
+                        )
+                        if cursor.rowcount != 1:
+                            return "review", False, False
                     local = (int(local_id), int(local_user_id))
-                    provider_subscription_id = local_provider_subscription_id
+                    provider_subscription_id = expected_provider_subscription_id
 
     # Some Asaas payment notifications omit the subscription relationship or
     # cannot be resolved through externalReference. A unique local payment row
