@@ -353,7 +353,7 @@ def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client
                 and _money(local_amount) == PLAN_AMOUNT
                 and str(local_cycle or "").upper() == "MONTHLY"
             ):
-                subscription = client.get_subscription(local_provider_subscription_id)
+                subscription = client.get_subscription(expected_provider_subscription_id)
                 normalized_billing = str(payment.get("billingType") or "").upper()
                 local_billing = str(local_billing_type or "").upper()
                 if normalized_billing == "RECEIVED_IN_CASH" and local_billing == "BOLETO":
