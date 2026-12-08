@@ -2077,6 +2077,7 @@ async function buscar(mercado){
 }
 
 async function carregarStatusColetaAuditoria(selectedDate) {
+  if (billingAccessBlocked()) return;
   const statusBox = document.getElementById('collection-status');
   if(!statusBox) return;
   if(!selectedDate) {
@@ -2123,6 +2124,7 @@ async function carregarStatusColetaAuditoria(selectedDate) {
 
 
 async function coletarResultadosAuditoria() {
+  if (billingAccessBlocked()) return;
   const dateInput = document.getElementById('audit-collection-date');
   const button = document.getElementById('collect-results-btn');
   const statusBox = document.getElementById('collection-status');
@@ -2195,6 +2197,7 @@ async function coletarResultadosAuditoria() {
 }
 
 async function fetchMarketComparison() {
+  if (billingAccessBlocked()) return;
   const markets = [
     { id: 'points', label: 'Pontos' },
     { id: 'assists', label: 'Assistências' },
