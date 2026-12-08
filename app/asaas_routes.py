@@ -525,6 +525,92 @@ def _validate_billing_origin(request: Request) -> None:
 
 
 
+@router.post("/billing/pending-checkout/cancel")
+def cancel_pending_checkout(request: Request):
+    """Cancel only the authenticated user's unpaid pending checkout before changing payment method."""
+    user = getattr(request.state, "customer", None)
+    if not user or not user.get("id"):
+        raise HTTPException(status_code=401, detail="Entre na sua conta para continuar.")
+
+    client = None
+    user_id = int(user["id"])
+    try:
+        with _get_database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (user_id,))
+                cursor.execute(
+                    """
+                    SELECT provider_checkout_id
+                    FROM app_billing_checkouts
+                    WHERE user_id = %s
+                      AND status = 'pending'
+                      AND created_at > NOW() - INTERVAL '24 hours'
+                      AND (expires_at IS NULL OR expires_at > NOW())
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    FOR UPDATE
+                    """,
+                    (user_id,),
+                )
+                row = cursor.fetchone()
+                if not row or not row[0]:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="Não encontramos um checkout pendente válido para trocar a forma de pagamento.",
+                    )
+                checkout_id = str(row[0])
+                client = AsaasClient()
+                associated_payments = client.list_checkout_payments(checkout_id)
+                if any(
+                    str(payment.get("status") or "").upper()
+                    in {"CONFIRMED", "RECEIVED"}
+                    for payment in associated_payments
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Esse checkout já possui pagamento confirmado. Não é possível trocar a forma de pagamento.",
+                    )
+
+                # The provider cancellation is authoritative. Never create the
+                # replacement subscription if Asaas does not confirm cancellation.
+                client.cancel_checkout(checkout_id)
+                cursor.execute(
+                    """
+                    UPDATE app_billing_checkouts
+                    SET status = 'canceled', updated_at = NOW()
+                    WHERE user_id = %s
+                      AND provider_checkout_id = %s
+                      AND status = 'pending'
+                    """,
+                    (user_id, checkout_id),
+                )
+                if cursor.rowcount != 1:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="O status do checkout mudou durante a operação. Atualize a tela antes de tentar novamente.",
+                    )
+
+        return {
+            "ok": True,
+            "status": "canceled",
+            "message": "Checkout anterior cancelado. Agora você pode escolher outra forma de pagamento.",
+        }
+    except HTTPException:
+        raise
+    except AsaasConfigurationError:
+        raise HTTPException(
+            status_code=503, detail="Configuração do Asaas incompleta."
+        ) from None
+    except AsaasAPIError:
+        raise HTTPException(
+            status_code=502,
+            detail="O Asaas não confirmou o cancelamento. Nenhuma nova cobrança foi criada; tente novamente em instantes.",
+        ) from None
+    finally:
+        if client is not None:
+            client.close()
+
+
 @router.get("/billing/pending-payment")
 def billing_pending_payment(request: Request):
     """Recover the authenticated user's latest unpaid Asaas subscription payment."""
