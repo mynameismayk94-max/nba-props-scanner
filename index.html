@@ -664,10 +664,14 @@
       <p class="text-gray-300 text-xs leading-relaxed">Para prosseguir com a contratação, conclua este cadastro financeiro. Informe os dados do titular que serão enviados ao Asaas.</p>
       <div><label class="billing-label" for="billing-name">Nome completo</label><input class="billing-field" id="billing-name" name="name" autocomplete="name" minlength="3" maxlength="100" required></div>
       <div><label class="billing-label" for="billing-cpf">CPF</label><input class="billing-field" id="billing-cpf" name="cpf" inputmode="numeric" autocomplete="off" placeholder="Somente números ou com pontuação" minlength="11" maxlength="14" required></div>
+      <div>
+        <label class="billing-label" for="billing-postal-code">CEP</label>
+        <input class="billing-field" id="billing-postal-code" name="postalCode" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" minlength="8" maxlength="9" required>
+        <p id="billing-cep-status" class="mt-1 text-[10px] text-gray-400" role="status" aria-live="polite">Informe o CEP para preencher o endereço automaticamente.</p>
+      </div>
       <div><label class="billing-label" for="billing-phone">Telefone com DDD</label><input class="billing-field" id="billing-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(27) 99999-9999" minlength="10" maxlength="16" required></div>
       <div><label class="billing-label" for="billing-address">Endereço (rua/avenida)</label><input class="billing-field" id="billing-address" name="address" autocomplete="street-address" minlength="3" maxlength="150" required></div>
       <div><label class="billing-label" for="billing-address-number">Número</label><input class="billing-field" id="billing-address-number" name="addressNumber" autocomplete="address-line2" maxlength="20" required></div>
-      <div><label class="billing-label" for="billing-postal-code">CEP</label><input class="billing-field" id="billing-postal-code" name="postalCode" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" minlength="8" maxlength="9" required></div>
       <div><label class="billing-label" for="billing-province">Bairro</label><input class="billing-field" id="billing-province" name="province" autocomplete="address-level3" minlength="2" maxlength="100" required></div>
       <div><label class="billing-label" for="billing-city">Cidade</label><input class="billing-field" id="billing-city" name="city" autocomplete="address-level2" minlength="2" maxlength="100" required></div>
       <p class="text-gray-400 text-[10px] leading-relaxed">Seus dados cadastrais e endereço são enviados ao Asaas e não são armazenados no banco de dados da plataforma. Salvar ou atualizar o cadastro não gera cobrança, não cria uma assinatura e não libera o acesso ao plano. A contratação e a confirmação do pagamento são etapas separadas.</p>
@@ -3303,6 +3307,32 @@ if (contextRankingWrap) {
     billingForm.reset();
     billingMessage('Atualize seus dados e endereço. Nenhuma cobrança será criada nesta etapa.');
     document.getElementById('billing-profile-title').textContent = 'Atualizar dados cadastrais';
+  });
+  const billingPostalCode = document.getElementById('billing-postal-code');
+  const billingCepStatus = document.getElementById('billing-cep-status');
+  billingPostalCode.addEventListener('blur', async () => {
+    const cep = billingPostalCode.value.replace(/\\D/g, '');
+    if (cep.length !== 8) {
+      if (billingPostalCode.value.trim()) billingCepStatus.textContent = 'Confira o CEP: informe os 8 números.';
+      return;
+    }
+    billingCepStatus.textContent = 'Consultando CEP...';
+    try {
+      const response = await fetch(`https://viacep.com.br/ws/${cep}/json/`, {cache:'no-store'});
+      if (!response.ok) throw new Error('Não foi possível consultar o CEP.');
+      const address = await response.json();
+      if (billingPostalCode.value.replace(/\\D/g, '') !== cep) return;
+      if (address.erro) {
+        billingCepStatus.textContent = 'CEP não encontrado. Preencha o endereço manualmente.';
+        return;
+      }
+      document.getElementById('billing-address').value = address.logradouro || '';
+      document.getElementById('billing-province').value = address.bairro || '';
+      document.getElementById('billing-city').value = address.localidade || '';
+      billingCepStatus.textContent = 'Endereço preenchido. Confira os dados e informe o número.';
+    } catch(error) {
+      billingCepStatus.textContent = 'Não foi possível consultar agora. Preencha o endereço manualmente.';
+    }
   });
   document.getElementById('billing-profile-close').addEventListener('click', closeBillingModal);
   billingModal.addEventListener('click', event => {
