@@ -1,0 +1,96 @@
+name: "Processar fila protegida — Webhooks Asaas (Produção)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Digite PROCESS_PENDING para autorizar o processamento dos 2 eventos pendentes'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-asaas-webhook-processing
+  cancel-in-progress: false
+
+jobs:
+  process:
+    name: Validar fila e processar lote limitado
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validar e processar somente os dois eventos esperados
+        env:
+          ADMIN_API_KEY: ${{ secrets.PRODUCTION_ADMIN_API_KEY }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.error
+          import urllib.request
+
+          key = os.environ.get("ADMIN_API_KEY", "")
+          if not key:
+              print("ERRO: secret PRODUCTION_ADMIN_API_KEY não configurado.")
+              sys.exit(1)
+          if os.environ.get("CONFIRM") != "PROCESS_PENDING":
+              print("Execução cancelada: confirmação literal não fornecida.")
+              sys.exit(1)
+
+          base = "https://nba-props-scanner.onrender.com/internal/billing"
+          headers = {"X-Admin-Key": key, "Accept": "application/json"}
+
+          def call(url, method):
+              request = urllib.request.Request(url, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(request, timeout=90) as response:
+                      return response.status, json.loads(response.read().decode("utf-8"))
+              except urllib.error.HTTPError as exc:
+                  print(f"Endpoint retornou HTTP {exc.code}.")
+                  sys.exit(1)
+              except Exception as exc:
+                  print(f"Falha na chamada: {type(exc).__name__}.")
+                  sys.exit(1)
+
+          status, diagnostic = call(base + "/asaas-webhook-diagnostic", "GET")
+          expected = {
+              ("PAYMENT_CREATED", "pending"): 1,
+              ("SUBSCRIPTION_CREATED", "pending"): 1,
+          }
+          observed = {
+              (item.get("event_type"), item.get("processing_status")): item.get("count")
+              for item in diagnostic.get("by_event_and_status", [])
+          }
+          if status != 200 or diagnostic.get("ok") is not True:
+              print("Diagnóstico prévio não confirmado; nenhum evento processado.")
+              sys.exit(1)
+          if diagnostic.get("total_events") != 2 or observed != expected:
+              print("Fila diferente do esperado; nenhum evento processado.")
+              print(json.dumps({
+                  "total_events": diagnostic.get("total_events"),
+                  "by_event_and_status": diagnostic.get("by_event_and_status", []),
+              }, ensure_ascii=False))
+              sys.exit(1)
+
+          status, result = call(base + "/asaas-webhook-process?limit=2", "POST")
+          if status != 200 or result.get("ok") is not True:
+              print("Processamento não confirmado pela API.")
+              sys.exit(1)
+
+          safe = {
+              "ok": result.get("ok"),
+              "examined_count": result.get("examined_count"),
+              "processed_count": result.get("processed_count"),
+              "review_count": result.get("review_count"),
+              "failed_count": result.get("failed_count"),
+              "access_granted": result.get("access_granted"),
+              "financial_payment_confirmed": result.get("financial_payment_confirmed"),
+              "access_granted_count": result.get("access_granted_count"),
+              "financial_payment_confirmed_count": result.get("financial_payment_confirmed_count"),
+          }
+          print(json.dumps(safe, ensure_ascii=False, indent=2))
+          PY
