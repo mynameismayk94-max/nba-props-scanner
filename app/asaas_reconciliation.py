@@ -292,7 +292,7 @@ def _find_local_subscription_for_payment(cursor, payment: dict[str, Any], client
     return int(local_subscription_id), int(user_id), subscription
 
 
-def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client) -> tuple[str, bool, bool]:
+def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client, local_context: tuple[int, int] | None = None) -> tuple[str, bool, bool]:
     item = payload.get("payment")
     if not isinstance(item, dict):
         return "review", False, False
@@ -315,6 +315,55 @@ def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client
             and _money(payment.get("value")) == PLAN_AMOUNT
         ):
             local = _ensure_local_subscription(cursor, subscription)
+
+    # A status refresh is authenticated as the beneficiary and starts from
+    # that user's exact local subscription/payment record. Use this explicit
+    # ownership context before the generic webhook matching heuristics.
+    if not local and local_context:
+        expected_user_id, expected_subscription_id = local_context
+        cursor.execute(
+            """
+            SELECT s.id, s.user_id, s.provider_subscription_id,
+                   s.billing_type, s.amount, s.cycle, bc.provider_customer_id
+            FROM app_subscriptions s
+            JOIN app_billing_customers bc
+              ON bc.user_id = s.user_id AND bc.provider = 'asaas'
+            WHERE s.id = %s AND s.user_id = %s
+            FOR UPDATE OF s
+            """,
+            (expected_subscription_id, expected_user_id),
+        )
+        local_row = cursor.fetchone()
+        if local_row:
+            (
+                local_id, local_user_id, local_provider_subscription_id,
+                local_billing_type, local_amount, local_cycle, local_customer_id,
+            ) = local_row
+            expected_provider_subscription_id = (
+                provider_subscription_id or local_provider_subscription_id
+            )
+            if (
+                local_provider_subscription_id
+                and expected_provider_subscription_id == local_provider_subscription_id
+                and payment.get("customer") == local_customer_id
+                and _money(payment.get("value")) == PLAN_AMOUNT
+                and _money(local_amount) == PLAN_AMOUNT
+                and str(local_cycle or "").upper() == "MONTHLY"
+            ):
+                subscription = client.get_subscription(local_provider_subscription_id)
+                normalized_billing = str(payment.get("billingType") or "").upper()
+                local_billing = str(local_billing_type or "").upper()
+                if normalized_billing == "RECEIVED_IN_CASH" and local_billing == "BOLETO":
+                    normalized_billing = "BOLETO"
+                if (
+                    subscription.get("id") == local_provider_subscription_id
+                    and subscription.get("customer") == local_customer_id
+                    and _valid_plan_subscription(subscription)
+                    and str(subscription.get("billingType") or "").upper() == local_billing
+                    and normalized_billing == local_billing
+                ):
+                    local = (int(local_id), int(local_user_id))
+                    provider_subscription_id = local_provider_subscription_id
 
     # Some Asaas payment notifications omit the subscription relationship or
     # cannot be resolved through externalReference. A unique local payment row
@@ -464,6 +513,28 @@ def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client
             (user_id, provider_subscription_id, payment_id),
         )
     return "processed", False, False
+
+
+def reconcile_authenticated_payment(
+    cursor,
+    payment_id: str,
+    user_id: int,
+    local_subscription_id: int,
+    client,
+) -> dict[str, Any]:
+    """Reconcile a provider payment using the authenticated user's exact local subscription."""
+    status, granted, confirmed = _sync_payment_event(
+        cursor,
+        "PAYMENT_RECEIVED",
+        {"payment": {"id": payment_id}},
+        client,
+        local_context=(int(user_id), int(local_subscription_id)),
+    )
+    return {
+        "status": status,
+        "access_granted": granted,
+        "financial_payment_confirmed": confirmed,
+    }
 
 
 def reconcile_asaas_event(cursor, event_type: str, payload: dict[str, Any], client) -> dict[str, Any]:
