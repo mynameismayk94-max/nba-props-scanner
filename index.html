@@ -3018,6 +3018,17 @@ if (contextRankingWrap) {
         return;
       }
       document.getElementById('billing-resume-payment').classList.remove('hidden');
+      if (result.access_granted) {
+        billingAccessActive = true;
+        window.npaBillingAccessActive = true;
+        await refreshBillingOnboarding();
+        planActions.classList.add('hidden');
+        pendingBox.classList.add('hidden');
+        document.getElementById('billing-resume-payment').classList.add('hidden');
+        status.textContent = result.message || 'Pagamento confirmado pelo Asaas. Seu acesso está liberado.';
+        billingMessage('Pagamento confirmado! Seu acesso está liberado.');
+        return;
+      }
       if (!result.has_pending_payment) {
         if (result.subscription_in_progress) {
           planActions.classList.add('hidden');
