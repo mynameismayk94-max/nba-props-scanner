@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import secrets
 from urllib.parse import parse_qs, urlparse
@@ -20,6 +21,7 @@ from app.asaas_webhook_processor import process_pending_webhook_events
 from app.asaas_reconciliation import reconcile_asaas_event, reconcile_authenticated_payment
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 def _get_database_connection():
@@ -694,11 +696,16 @@ def billing_pending_payment(request: Request):
 
         client = AsaasClient()
         payment = None
+        payment_lookup_failed = False
         if saved_payment:
             try:
                 payment = client.get_payment(str(saved_payment[0]))
-            except AsaasAPIError:
-                # Preserve the saved recovery links if Asaas is temporarily unavailable.
+            except AsaasAPIError as exc:
+                payment_lookup_failed = True
+                logger.warning(
+                    "Asaas beneficiary payment lookup failed: error_type=%s http_status=%s",
+                    type(exc).__name__, getattr(exc, "status_code", None),
+                )
                 payment = None
 
         if payment is None and provider_subscription_id:
@@ -710,7 +717,23 @@ def billing_pending_payment(request: Request):
                 payment = None
 
         payment_confirmation_confirmed = False
+        if payment is not None:
+            logger.info(
+                "Asaas beneficiary payment fetched: provider_status=%s billing_type=%s "
+                "value_present=%s customer_present=%s subscription_present=%s payment_id_present=%s",
+                str(payment.get("status") or "").upper(),
+                str(payment.get("billingType") or "").upper(),
+                payment.get("value") is not None,
+                bool(payment.get("customer")),
+                bool(payment.get("subscription")),
+                bool(payment.get("id")),
+            )
         if payment is None:
+            if payment_lookup_failed:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Não foi possível confirmar a situação atual do pagamento diretamente no Asaas. Nenhuma alteração foi feita; tente novamente mais tarde.",
+                )
             if not saved_payment:
                 return {
                     "ok": True,
@@ -762,6 +785,12 @@ def billing_pending_payment(request: Request):
                     outcome.get("status") == "processed"
                     and outcome.get("financial_payment_confirmed") is True
                     and outcome.get("access_granted") is True
+                )
+                logger.info(
+                    "Asaas beneficiary reconciliation outcome: status=%s financial_payment_confirmed=%s access_granted=%s",
+                    outcome.get("status"),
+                    outcome.get("financial_payment_confirmed"),
+                    outcome.get("access_granted"),
                 )
                 if payment_confirmation_confirmed:
                     subscription_status = "active"
@@ -822,7 +851,11 @@ def billing_pending_payment(request: Request):
         raise
     except AsaasConfigurationError:
         raise HTTPException(status_code=503, detail="Configuração do Asaas incompleta.") from None
-    except Exception:
+    except Exception as exc:
+        logger.error(
+            "Asaas beneficiary payment reconciliation failed: error_type=%s",
+            type(exc).__name__,
+        )
         raise HTTPException(status_code=503, detail="Não foi possível recuperar a cobrança agora.") from None
     finally:
         if client is not None:
