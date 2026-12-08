@@ -29,6 +29,28 @@ class AsaasReconciliationTests(unittest.TestCase):
             )
         )
 
+    def test_normalizes_pix_settlement_for_exact_boleto_subscription(self):
+        from app.asaas_reconciliation import _normalized_payment_billing_type
+
+        payment = {"billingType": "PIX", "subscription": "sub_provider_123"}
+        subscription = {"id": "sub_provider_123", "billingType": "BOLETO"}
+        self.assertEqual(
+            _normalized_payment_billing_type(payment, subscription), "BOLETO"
+        )
+
+    def test_does_not_normalize_unlinked_pix_or_non_boleto_subscription(self):
+        from app.asaas_reconciliation import _normalized_payment_billing_type
+
+        payment = {"billingType": "PIX", "subscription": "sub_other"}
+        boleto_subscription = {"id": "sub_provider_123", "billingType": "BOLETO"}
+        pix_subscription = {"id": "sub_other", "billingType": "PIX"}
+        self.assertEqual(
+            _normalized_payment_billing_type(payment, boleto_subscription), "PIX"
+        )
+        self.assertEqual(
+            _normalized_payment_billing_type(payment, pix_subscription), "PIX"
+        )
+
     def test_rejects_wrong_provider_subscription_id(self):
         subscription = {
             "id": "sub_other",

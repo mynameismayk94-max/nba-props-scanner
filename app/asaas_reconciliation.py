@@ -45,6 +45,24 @@ def _valid_plan_subscription(subscription: dict[str, Any]) -> bool:
     )
 
 
+
+def _normalized_payment_billing_type(payment: dict[str, Any], subscription: dict[str, Any]) -> str:
+    """Normalize the settlement method only when tied to the exact boleto subscription."""
+    payment_type = str(payment.get("billingType") or "").upper()
+    subscription_type = str(subscription.get("billingType") or "").upper()
+    if payment_type == "RECEIVED_IN_CASH" and subscription_type == "BOLETO":
+        return "BOLETO"
+    if (
+        payment_type == "PIX"
+        and subscription_type == "BOLETO"
+        and payment.get("subscription") == subscription.get("id")
+    ):
+        # Asaas can report PIX as the settlement method for a payment attached
+        # to a boleto subscription. Keep the recurring plan type as BOLETO;
+        # only normalize this exact linked payment for reconciliation.
+        return "BOLETO"
+    return payment_type
+
 def _matches_expected_provider_subscription(
     subscription: dict[str, Any],
     expected_provider_subscription_id: str,
@@ -288,13 +306,6 @@ def _find_local_subscription_for_payment(cursor, payment: dict[str, Any], client
     if str(cycle or "").upper() != "MONTHLY":
         return None
 
-    payment_billing_type = str(payment.get("billingType") or "").upper()
-    local_billing_type = str(local_billing_type or "").upper()
-    if payment_billing_type == "RECEIVED_IN_CASH" and local_billing_type == "BOLETO":
-        payment_billing_type = "BOLETO"
-    if payment_billing_type != local_billing_type:
-        return None
-
     event_subscription_id = payment.get("subscription")
     if event_subscription_id and event_subscription_id != provider_subscription_id:
         return None
@@ -304,7 +315,9 @@ def _find_local_subscription_for_payment(cursor, payment: dict[str, Any], client
         subscription.get("id") != provider_subscription_id
         or subscription.get("customer") != local_customer_id
         or not _valid_plan_subscription(subscription)
-        or str(subscription.get("billingType") or "").upper() != local_billing_type
+        or str(subscription.get("billingType") or "").upper() != str(local_billing_type or "").upper()
+        or _normalized_payment_billing_type(payment, subscription)
+        != str(local_billing_type or "").upper()
     ):
         return None
     return int(local_subscription_id), int(user_id), subscription
@@ -372,10 +385,8 @@ def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client
                 and str(local_cycle or "").upper() == "MONTHLY"
             ):
                 subscription = client.get_subscription(expected_provider_subscription_id)
-                normalized_billing = str(payment.get("billingType") or "").upper()
+                normalized_billing = _normalized_payment_billing_type(payment, subscription)
                 local_billing = str(local_billing_type or "").upper()
-                if normalized_billing == "RECEIVED_IN_CASH" and local_billing == "BOLETO":
-                    normalized_billing = "BOLETO"
                 if _matches_expected_provider_subscription(
                     subscription,
                     expected_provider_subscription_id,
@@ -445,11 +456,8 @@ def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client
     if not customer or customer[0] != payment.get("customer"):
         return "review", False, False
 
-    billing_type = str(payment.get("billingType") or "").upper()
+    billing_type = _normalized_payment_billing_type(payment, subscription)
     subscription_billing_type = str(subscription.get("billingType") or "").upper()
-    if billing_type == "RECEIVED_IN_CASH" and subscription_billing_type == "BOLETO":
-        # Asaas may identify a boleto settled in cash by the settlement method.
-        billing_type = "BOLETO"
     if billing_type not in {"CREDIT_CARD", "BOLETO"}:
         return "review", False, False
     if billing_type != subscription_billing_type:
