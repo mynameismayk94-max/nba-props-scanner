@@ -199,6 +199,15 @@ class AsaasClient:
             raise AsaasAPIError(200, "Asaas returned an unexpected payment list")
         return [item for item in payments if isinstance(item, dict)]
 
+    def cancel_checkout(self, checkout_id: str) -> dict[str, Any]:
+        """Cancel one hosted checkout before the payer completes the journey."""
+        from urllib.parse import quote
+        if not checkout_id or len(checkout_id) > 100 or any(ch.isspace() for ch in checkout_id):
+            raise ValueError("Invalid Asaas checkout identifier.")
+        return self.request(
+            "POST", f"checkouts/{quote(checkout_id, safe='')}/cancel"
+        )
+
     def create_subscription(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Create a recurring subscription; payment confirmation is asynchronous."""
         result = self.request("POST", "subscriptions", payload)
