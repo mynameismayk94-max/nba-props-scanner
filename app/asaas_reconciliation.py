@@ -45,6 +45,24 @@ def _valid_plan_subscription(subscription: dict[str, Any]) -> bool:
     )
 
 
+def _matches_expected_provider_subscription(
+    subscription: dict[str, Any],
+    expected_provider_subscription_id: str,
+    local_customer_id: str,
+    local_billing_type: str,
+    normalized_payment_billing_type: str,
+) -> bool:
+    """Validate against the resolved provider ID, even if the local link is NULL."""
+    local_billing = str(local_billing_type or "").upper()
+    return (
+        subscription.get("id") == expected_provider_subscription_id
+        and subscription.get("customer") == local_customer_id
+        and _valid_plan_subscription(subscription)
+        and str(subscription.get("billingType") or "").upper() == local_billing
+        and normalized_payment_billing_type == local_billing
+    )
+
+
 def _ensure_local_subscription(cursor, subscription: dict[str, Any]) -> tuple[int, int] | None:
     """Return (local_subscription_id, user_id), creating only from a unique local journey."""
     provider_id = subscription.get("id")
@@ -358,12 +376,12 @@ def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client
                 local_billing = str(local_billing_type or "").upper()
                 if normalized_billing == "RECEIVED_IN_CASH" and local_billing == "BOLETO":
                     normalized_billing = "BOLETO"
-                if (
-                    subscription.get("id") == local_provider_subscription_id
-                    and subscription.get("customer") == local_customer_id
-                    and _valid_plan_subscription(subscription)
-                    and str(subscription.get("billingType") or "").upper() == local_billing
-                    and normalized_billing == local_billing
+                if _matches_expected_provider_subscription(
+                    subscription,
+                    expected_provider_subscription_id,
+                    local_customer_id,
+                    local_billing,
+                    normalized_billing,
                 ):
                     if local_provider_subscription_id is None:
                         cursor.execute(
