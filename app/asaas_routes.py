@@ -17,7 +17,7 @@ from app.asaas_client import (
     AsaasConfigurationError,
 )
 from app.asaas_webhook_processor import process_pending_webhook_events
-from app.asaas_reconciliation import reconcile_asaas_event
+from app.asaas_reconciliation import reconcile_asaas_event, reconcile_authenticated_payment
 
 router = APIRouter()
 
@@ -751,10 +751,11 @@ def billing_pending_payment(request: Request):
                 # Asaas charge waiting for a webhook that may have been reviewed.
                 with _get_database_connection() as connection:
                     with connection.cursor() as cursor:
-                        outcome = reconcile_asaas_event(
+                        outcome = reconcile_authenticated_payment(
                             cursor,
-                            "PAYMENT_RECEIVED",
-                            {"payment": {"id": str(payment["id"])}},
+                            str(payment["id"]),
+                            int(user["id"]),
+                            int(local_subscription_id),
                             client,
                         )
                 payment_confirmation_confirmed = (
