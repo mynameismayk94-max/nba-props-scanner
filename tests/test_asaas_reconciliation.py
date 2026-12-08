@@ -1,21 +1,10 @@
-from app.asaas_reconciliation import PLAN_AMOUNT, _valid_plan_subscription
+from app.asaas_reconciliation import (
+    PLAN_AMOUNT,
+    _matches_expected_provider_subscription,
+)
 
 
-def test_plan_subscription_is_valid_for_monthly_boleto():
-    subscription = {
-        "id": "sub_provider_123",
-        "customer": "cus_123",
-        "value": str(PLAN_AMOUNT),
-        "cycle": "MONTHLY",
-        "billingType": "BOLETO",
-    }
-
-    assert _valid_plan_subscription(subscription)
-
-
-def test_authenticated_reconciliation_uses_provider_id_when_local_id_is_null():
-    # The authenticated payment flow may know the Asaas subscription ID from
-    # the received payment before the local subscription row has been linked.
+def test_authenticated_reconciliation_accepts_resolved_provider_id_when_local_link_is_null():
     local_provider_subscription_id = None
     expected_provider_subscription_id = "sub_provider_123"
     subscription = {
@@ -26,6 +15,29 @@ def test_authenticated_reconciliation_uses_provider_id_when_local_id_is_null():
         "billingType": "BOLETO",
     }
 
-    assert subscription.get("id") == expected_provider_subscription_id
-    assert subscription.get("id") != local_provider_subscription_id
-    assert _valid_plan_subscription(subscription)
+    assert local_provider_subscription_id is None
+    assert _matches_expected_provider_subscription(
+        subscription,
+        expected_provider_subscription_id,
+        "cus_123",
+        "BOLETO",
+        "BOLETO",
+    )
+
+
+def test_authenticated_reconciliation_rejects_wrong_provider_subscription_id():
+    subscription = {
+        "id": "sub_other",
+        "customer": "cus_123",
+        "value": str(PLAN_AMOUNT),
+        "cycle": "MONTHLY",
+        "billingType": "BOLETO",
+    }
+
+    assert not _matches_expected_provider_subscription(
+        subscription,
+        "sub_provider_123",
+        "cus_123",
+        "BOLETO",
+        "BOLETO",
+    )
