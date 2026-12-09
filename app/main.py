@@ -914,6 +914,84 @@ def _send_customer_email(recipient: str, subject: str, body: str):
         response.raise_for_status()
 
 
+_ADMIN_ALERT_DEDUP_SECONDS = 15 * 60
+_admin_alert_lock = threading.Lock()
+_admin_alert_last_sent: dict[str, float] = {}
+
+
+def _queue_admin_error_alert(path: str, status_code: int, error_type: str):
+    """Send a throttled, sanitized alert for unexpected server-side HTTP failures."""
+    recipient = os.getenv("ADMIN_ALERT_EMAIL", "").strip()
+    if not recipient or "@" not in recipient:
+        return
+
+    safe_path = path.split("?", 1)[0][:180] or "/"
+    alert_key = f"{status_code}:{safe_path}:{error_type[:80]}"
+    now = monotonic()
+    with _admin_alert_lock:
+        last_sent = _admin_alert_last_sent.get(alert_key, 0.0)
+        if now - last_sent < _ADMIN_ALERT_DEDUP_SECONDS:
+            return
+        _admin_alert_last_sent[alert_key] = now
+        if len(_admin_alert_last_sent) > 500:
+            cutoff = now - _ADMIN_ALERT_DEDUP_SECONDS
+            for key, sent_at in list(_admin_alert_last_sent.items()):
+                if sent_at < cutoff:
+                    _admin_alert_last_sent.pop(key, None)
+
+    occurred_at = datetime.now(AUDIT_TIMEZONE).strftime("%d/%m/%Y %H:%M:%S")
+    if safe_path.startswith("/candidates"):
+        module = "Pesquisa / Scanner"
+    elif safe_path.startswith("/context"):
+        module = "Contexto NBA"
+    elif "audit" in safe_path or "result" in safe_path:
+        module = "Auditoria"
+    else:
+        module = "API / serviço"
+
+    subject = f"[NBA Props Analytics] Erro {status_code} — {module}"
+    body = (
+        "Foi identificado um erro inesperado na aplicação.\n\n"
+        f"Horário (Brasília): {occurred_at}\n"
+        f"Módulo: {module}\n"
+        f"Endpoint: {safe_path}\n"
+        f"HTTP: {status_code}\n"
+        f"Tipo: {error_type[:100]}\n\n"
+        "O alerta não inclui dados pessoais, credenciais, parâmetros da URL ou dados de pagamento.\n"
+        "Verifique os logs do serviço de produção no Render para o diagnóstico técnico."
+    )
+
+    def send_alert():
+        try:
+            _send_customer_email(recipient, subject, body)
+            logger.info("Alerta administrativo de erro enviado: endpoint=%s status=%s", safe_path, status_code)
+        except Exception:
+            logger.exception("Não foi possível enviar o alerta administrativo de erro.")
+
+    threading.Thread(
+        target=send_alert,
+        name="admin-error-email-alert",
+        daemon=True,
+    ).start()
+
+
+@app.middleware("http")
+async def notify_admin_on_server_errors(request: Request, call_next):
+    try:
+        response = await call_next(request)
+    except Exception as error:
+        _queue_admin_error_alert(request.url.path, 500, type(error).__name__)
+        raise
+
+    if response.status_code >= 500:
+        _queue_admin_error_alert(
+            request.url.path,
+            response.status_code,
+            f"HTTP_{response.status_code}",
+        )
+    return response
+
+
 def _customer_action_url(parameter: str, token: str) -> str:
     base = os.getenv("APP_BASE_URL", "https://nba-props-scanner-staging.onrender.com").rstrip("/")
     from urllib.parse import urlencode
