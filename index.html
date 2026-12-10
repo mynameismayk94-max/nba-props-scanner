@@ -38,6 +38,88 @@
   .public-feature p { font-size: 12px; }
   .public-footer { padding: 24px 0 34px; border-top: 1px solid #1f2937; color: #6b7280; text-align: center; font-size: 11px; }
   @media (max-width: 640px) { .public-hero { padding: 48px 0 38px; } .public-section { padding: 26px 0; } }
+
+  /* Analisar: ajuste exclusivo para desktop. Mobile/tablet permanecem com o layout original. */
+  @media (min-width: 1024px) {
+    #analysisModal .modal {
+      width: min(94vw, 1480px);
+      max-width: 1480px;
+      height: 92vh;
+      max-height: 92vh;
+      border-radius: 16px;
+    }
+    #analysisModal .modal-header {
+      padding: 18px 24px;
+    }
+    #analysisModal .modal-header h2 {
+      font-size: 19px;
+    }
+    #analysisModal .modal-header .player-meta {
+      font-size: 13px;
+    }
+    #analysisModal .close-modal {
+      width: 34px;
+      height: 34px;
+      font-size: 20px;
+    }
+    #analysisModal .modal-body {
+      padding: 22px;
+    }
+    #analysisModal .analysis-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      align-items: stretch;
+    }
+    #analysisModal .analysis-card {
+      min-width: 0;
+      padding: 18px;
+      border-radius: 12px;
+    }
+    #analysisModal .analysis-card h3 {
+      font-size: 15px;
+      line-height: 1.35;
+      margin-bottom: 12px;
+    }
+    #analysisModal .analysis-table {
+      font-size: 13px;
+    }
+    #analysisModal .analysis-table th,
+    #analysisModal .analysis-table td {
+      padding: 10px 9px;
+      line-height: 1.4;
+      overflow-wrap: normal;
+    }
+    #analysisModal .analysis-table th {
+      font-size: 12px;
+    }
+    #analysisModal .analysis-table th:first-child,
+    #analysisModal .analysis-table td:first-child {
+      width: 38%;
+    }
+    #analysisModal .analysis-table th:not(:first-child),
+    #analysisModal .analysis-table td:not(:first-child) {
+      width: auto;
+    }
+    #analysisModal .recent-history-table {
+      table-layout: auto;
+    }
+    #analysisModal .recent-history-table th,
+    #analysisModal .recent-history-table td {
+      white-space: nowrap;
+    }
+    #analysisModal .analysis-note {
+      margin-top: 12px;
+      padding: 10px 12px;
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    #analysisModal .availability-badge {
+      gap: 5px;
+      padding: 4px 7px;
+      font-size: 10px;
+    }
+  }
+
 </style>
 <title>NBA Props Analytics | Estatísticas e Análise de Jogadores da NBA</title>
 <meta name="description" content="Pesquise estatísticas e médias de jogadores da NBA. Consulte histórico de desempenho, pontos, rebotes, assistências e contexto dos confrontos em uma plataforma de análise.">
