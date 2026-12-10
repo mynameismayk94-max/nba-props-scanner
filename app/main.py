@@ -80,7 +80,7 @@ _CUSTOMER_SESSION_CACHE_TTL = 15
 _customer_session_cache = {}
 _customer_session_cache_lock = threading.Lock()
 _AUTH_PUBLIC_PATHS = {
-    "/", "/health", "/auth/config", "/auth/login", "/auth/me",
+    "/", "/sitemap.xml", "/health", "/auth/config", "/auth/login", "/auth/me",
     "/auth/logout", "/auth/register", "/auth/verify-email",
     "/auth/password-reset/request", "/auth/password-reset/confirm",
     "/docs", "/redoc", "/openapi.json", "/webhooks/asaas",
@@ -8571,6 +8571,19 @@ def home():
     if not INDEX_FILE.is_file():
         raise HTTPException(status_code=404, detail="Arquivo index.html não encontrado.")
     return FileResponse(INDEX_FILE, media_type="text/html")
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap():
+    """Sitemap público mínimo; não expõe rotas internas ou áreas autenticadas."""
+    xml = '''<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://nbapropsanalytics.com.br/</loc>
+  </url>
+</urlset>
+'''
+    return Response(content=xml, media_type="application/xml")
 
 
 # ============================================================
