@@ -16,8 +16,39 @@
   html.auth-initializing body > header,
   html.auth-initializing body > main,
   html.auth-initializing body > footer { display: none !important; }
+  body.auth-initializing #public-landing { display: none !important; }
+  body.public-landing > header, body.public-landing > main, body.public-landing > footer { display: none !important; }
+  body.auth-required:not(.customer-authenticated) #public-landing { display: none !important; }
+  #public-landing { min-height: 100vh; background: #090d16; color: #f3f4f6; }
+  .public-container { width: min(100% - 32px, 1080px); margin: 0 auto; }
+  .public-hero { padding: 64px 0 52px; text-align: center; background: radial-gradient(ellipse at top, rgba(16,185,129,.16), transparent 62%); }
+  .public-kicker { color: #6ee7b7; font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+  .public-title { max-width: 850px; margin: 16px auto; color: #fff; font-size: clamp(30px, 6vw, 54px); line-height: 1.08; font-weight: 900; letter-spacing: -.04em; }
+  .public-lead { max-width: 720px; margin: 0 auto; color: #cbd5e1; font-size: clamp(14px, 2vw, 18px); line-height: 1.75; }
+  .public-cta { display: inline-flex; align-items: center; justify-content: center; margin-top: 26px; min-height: 46px; padding: 0 22px; border-radius: 9px; background: #059669; color: #fff; font-weight: 800; font-size: 13px; text-decoration: none; }
+  .public-cta:hover { background: #047857; }
+  .public-section { padding: 34px 0; border-top: 1px solid #1f2937; }
+  .public-section h2 { color: #fff; font-size: clamp(20px, 3vw, 27px); font-weight: 850; margin-bottom: 10px; }
+  .public-section p { color: #9ca3af; font-size: 13px; line-height: 1.8; }
+  .public-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 20px; }
+  .public-feature { padding: 18px; border: 1px solid #263244; border-radius: 12px; background: rgba(17,24,39,.72); }
+  .public-feature h3 { color: #6ee7b7; font-size: 14px; font-weight: 800; margin-bottom: 8px; }
+  .public-feature p { font-size: 12px; }
+  .public-footer { padding: 24px 0 34px; border-top: 1px solid #1f2937; color: #6b7280; text-align: center; font-size: 11px; }
+  @media (max-width: 640px) { .public-hero { padding: 48px 0 38px; } .public-section { padding: 26px 0; } }
 </style>
-<title>NBA Props Analytics — Pro & Auditoria</title>
+<title>NBA Props Analytics | Estatísticas e Análise de Jogadores da NBA</title>
+<meta name="description" content="Pesquise estatísticas e médias de jogadores da NBA. Consulte histórico de desempenho, pontos, rebotes, assistências e contexto dos confrontos em uma plataforma de análise.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://nbapropsanalytics.com.br/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="NBA Props Analytics | Pesquisa e Análise NBA">
+<meta property="og:description" content="Estatísticas, médias, histórico de desempenho e contexto dos jogadores da NBA em um só lugar.">
+<meta property="og:url" content="https://nbapropsanalytics.com.br/">
+<meta name="theme-color" content="#090d16">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebSite","name":"NBA Props Analytics","url":"https://nbapropsanalytics.com.br/","description":"Plataforma de pesquisa de estatísticas, médias e análise de desempenho de jogadores da NBA."}
+</script>
 
 <!-- Tailwind CSS & Inter Font -->
 <script src="https://cdn.tailwindcss.com"></script>
@@ -548,6 +579,33 @@
 </head>
 
 <body class="min-h-screen flex flex-col justify-between antialiased">
+<div id="public-landing">
+  <header class="public-container" style="padding-top:22px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+    <div style="font-weight:900;color:#fff;font-size:16px">🏀 NBA Props <span style="color:#34d399;font-weight:500">Analytics</span></div>
+    <button type="button" class="public-cta" style="margin-top:0;min-height:38px;padding:0 15px" onclick="openPublicAccess()">Acessar plataforma</button>
+  </header>
+  <section class="public-hero"><div class="public-container">
+    <p class="public-kicker">Pesquisa · Dados · Análise</p>
+    <h1 class="public-title">Estatísticas e análise de desempenho dos jogadores da NBA</h1>
+    <p class="public-lead">Uma plataforma de pesquisa para explorar médias, histórico recente, desempenho individual e contexto dos confrontos da NBA — reunindo informações importantes em um só lugar.</p>
+    <button type="button" class="public-cta" onclick="openPublicAccess()">Acessar plataforma</button>
+  </div></section>
+  <section class="public-section"><div class="public-container">
+    <h2>Pesquisa de estatísticas da NBA com mais contexto</h2>
+    <p>Consulte informações de jogadores e mercados estatísticos, compare médias e acompanhe o histórico de desempenho. O NBA Props Analytics foi desenvolvido para organizar dados e apoiar uma análise mais informada, sem promessas de resultados.</p>
+    <div class="public-grid">
+      <article class="public-feature"><h3>Pesquisa</h3><p>Explore estatísticas de pontos, rebotes, assistências, cestas de três pontos e outros indicadores de desempenho.</p></article>
+      <article class="public-feature"><h3>Auditoria</h3><p>Acompanhe a apuração dos registros e a comparação entre projeções e resultados observados.</p></article>
+      <article class="public-feature"><h3>Contexto NBA</h3><p>Consulte informações sobre equipes e contexto defensivo para complementar a leitura dos confrontos.</p></article>
+    </div>
+  </div></section>
+  <section class="public-section"><div class="public-container">
+    <h2>Dados organizados para aprofundar sua pesquisa</h2>
+    <p>O NBA Props Analytics combina uma base compartilhada de dados com acesso individual à plataforma. Cada cliente utiliza sua própria conta para acessar os recursos disponíveis conforme sua assinatura.</p>
+    <button type="button" class="public-cta" onclick="openPublicAccess()">Entrar ou criar uma conta</button>
+  </div></section>
+  <footer class="public-footer"><div class="public-container">© 2026 NBA Props Analytics · Pesquisa. Dados. Análise.<br><a href="mailto:suporte@nbapropsanalytics.com.br" style="color:#6ee7b7;text-decoration:underline">Fale com o suporte</a></div></footer>
+</div>
 <div id="customer-auth-gate" aria-live="polite">
   <div class="auth-panel">
     <button id="customer-auth-close" class="auth-close" type="button" aria-label="Fechar acesso">Fechar ✕</button>
@@ -2860,6 +2918,10 @@ if (contextRankingWrap) {
 <script>
 (() => {
   const gate = document.getElementById('customer-auth-gate');
+  window.openPublicAccess = () => {
+    document.querySelectorAll('[id^="auth-view-"]').forEach(view => view.classList.toggle('hidden', view.id !== 'auth-view-login'));
+    gate.style.display = 'flex';
+  };
   if (!gate) return;
   let resetToken = '';
   const status = document.getElementById('customer-auth-status');
@@ -3423,8 +3485,8 @@ if (contextRankingWrap) {
         document.getElementById('customer-account-email').textContent = data.user.email;
         await refreshBillingOnboarding();
       } else {
-        document.body.classList.add('auth-required');
-        gate.style.display = 'flex';
+        document.body.classList.add('public-landing');
+        gate.style.display = 'none';
       }
       document.body.classList.remove('auth-initializing');
       document.documentElement.classList.remove('auth-initializing');
