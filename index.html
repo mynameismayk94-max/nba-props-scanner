@@ -2992,6 +2992,7 @@ if (contextRankingWrap) {
     const session = await sessionResponse.json();
     document.getElementById('customer-account-email').textContent = session.user.email;
     document.body.classList.add('customer-authenticated');
+    document.body.classList.remove('public-landing');
     await refreshBillingOnboarding();
     gate.style.display = 'none';
     document.body.classList.remove('auth-initializing');
