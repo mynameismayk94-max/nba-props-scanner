@@ -19,6 +19,7 @@
   body.auth-initializing #public-landing { display: none !important; }
   body.public-landing > header, body.public-landing > main, body.public-landing > footer { display: none !important; }
   body.auth-required:not(.customer-authenticated) #public-landing { display: none !important; }
+  body.customer-authenticated #public-landing { display: none !important; }
   #public-landing { min-height: 100vh; background: #090d16; color: #f3f4f6; }
   .public-container { width: min(100% - 32px, 1080px); margin: 0 auto; }
   .public-hero { padding: 64px 0 52px; text-align: center; background: radial-gradient(ellipse at top, rgba(16,185,129,.16), transparent 62%); }
@@ -575,6 +576,22 @@
   #billing-profile-status { min-height: 18px; font-size: 11px; color: #9ca3af; }
   #billing-profile-submit { width: 100%; background: #059669; color: white; border-radius: 8px; padding: 10px 14px; font-size: 12px; font-weight: 800; }
   #billing-profile-submit:disabled { opacity: .55; cursor: wait; }
+
+  /* Desktop: preservar o seletor nativo e deixar o acionador do calendário visível/clicável. */
+  @media (min-width: 768px) {
+    input[type="date"] {
+      appearance: auto !important;
+      -webkit-appearance: auto !important;
+      cursor: pointer;
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      display: block !important;
+      opacity: 1 !important;
+      cursor: pointer !important;
+      margin-left: 6px;
+      filter: invert(1);
+    }
+  }
 </style>
 </head>
 
