@@ -6081,18 +6081,34 @@ def collect_results(
     completed_game_ids = []
     completed_game_context = {}
 
+    def normalize_audit_team_abbreviation(value):
+        abbreviation = str(value or "").strip().upper()
+        aliases = {
+            "UTAH": "UTA",
+            "NO": "NOP",
+            "NY": "NYK",
+            "GS": "GSW",
+            "SA": "SAS",
+            "WSH": "WAS",
+        }
+        return aliases.get(abbreviation, abbreviation)
+
     for game in schedule.get("games", []):
 
         if not game.get("completed"):
             continue
 
-        home = game.get("home", {}).get("abbr")
-        away = game.get("away", {}).get("abbr")
+        home = normalize_audit_team_abbreviation(
+            game.get("home", {}).get("abbr")
+        )
+        away = normalize_audit_team_abbreviation(
+            game.get("away", {}).get("abbr")
+        )
         game_id = str(game.get("game_id") or "")
 
         if home and away and game_id:
-            completed_games[(home.upper(), away.upper())] = game_id
-            completed_games[(away.upper(), home.upper())] = game_id
+            completed_games[(home, away)] = game_id
+            completed_games[(away, home)] = game_id
             completed_game_ids.append(game_id)
             completed_game_context[game_id] = {
                 "matchup": f"{away.upper()}@{home.upper()}",
@@ -6190,7 +6206,10 @@ def collect_results(
     # pressão de memória/CPU no serviço de staging.
     audit_pending_game_ids = {
         completed_games.get(
-            ((snapshot[3] or "").upper(), (snapshot[4] or "").upper())
+            (
+                normalize_audit_team_abbreviation(snapshot[3]),
+                normalize_audit_team_abbreviation(snapshot[4])
+            )
         )
         for snapshot in snapshots
         if snapshot[0] == "audit"
@@ -6199,7 +6218,10 @@ def collect_results(
 
     pending_game_ids = {
         completed_games.get(
-            ((snapshot[3] or "").upper(), (snapshot[4] or "").upper())
+            (
+                normalize_audit_team_abbreviation(snapshot[3]),
+                normalize_audit_team_abbreviation(snapshot[4])
+            )
         )
         for snapshot in snapshots
     }
@@ -6263,8 +6285,8 @@ def collect_results(
 
         game_id = completed_games.get(
             (
-                (team or "").upper(),
-                (opponent or "").upper()
+                normalize_audit_team_abbreviation(team),
+                normalize_audit_team_abbreviation(opponent)
             )
         )
 
@@ -6553,24 +6575,24 @@ def collect_results(
                         reason = EXCLUDED.reason,
                         detail = EXCLUDED.detail,
                         attempt_count = CASE
-                            WHEN EXCLUDED.last_attempt_date IS NULL
-                                THEN audit_pending_reasons.attempt_count
-                            WHEN audit_pending_reasons.last_attempt_date IS NULL
-                                THEN 1
-                            WHEN audit_pending_reasons.last_attempt_date < EXCLUDED.last_attempt_date
+                            WHEN EXCLUDED.attempt_count > 0
+                             AND audit_pending_reasons.last_attempt_date < EXCLUDED.last_attempt_date
                                 THEN audit_pending_reasons.attempt_count + 1
+                            WHEN EXCLUDED.attempt_count > 0
+                                THEN GREATEST(audit_pending_reasons.attempt_count, 1)
                             ELSE audit_pending_reasons.attempt_count
                         END,
-                        last_attempt_date = COALESCE(
-                            EXCLUDED.last_attempt_date,
-                            audit_pending_reasons.last_attempt_date
-                        ),
+                        last_attempt_date = CASE
+                            WHEN EXCLUDED.attempt_count > 0
+                                THEN EXCLUDED.last_attempt_date
+                            ELSE audit_pending_reasons.last_attempt_date
+                        END,
                         updated_at = NOW()
                     """,
                     (
                         *row[:6],
                         1 if len(row) > 6 and row[6] else 0,
-                        attempt_date if len(row) > 6 and row[6] else None
+                        attempt_date
                     )
                 )
 
