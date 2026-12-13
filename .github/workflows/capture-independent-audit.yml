@@ -61,4 +61,32 @@ jobs:
             "${API_BASE}/refresh-audit?date=${TARGET_DATE}")"
 
           echo "$RESPONSE"
-          echo "Rotina diária da Auditoria concluída."
+
+          # A API pode responder HTTP 200 mesmo quando a rotina termina parcialmente.
+          # Convertemos qualquer falha interna em erro do job para acionar o alerta do GitHub.
+          python3 - "$RESPONSE" <<'PY'
+          import json
+          import sys
+
+          try:
+              payload = json.loads(sys.argv[1])
+          except Exception as error:
+              print(f"::error::Resposta inválida da Auditoria: {error}")
+              sys.exit(1)
+
+          capture = payload.get("capture") or {}
+          collection = payload.get("collection") or {}
+          capture_failures = capture.get("failures") or []
+          collection_failures = collection.get("failures") or []
+
+          if payload.get("status") != "ok" or capture_failures or collection_failures:
+              print("::error::A Auditoria terminou com falhas internas.")
+              print(json.dumps({
+                  "status": payload.get("status"),
+                  "capture_failures": capture_failures,
+                  "collection_failures": collection_failures,
+              }, ensure_ascii=False))
+              sys.exit(1)
+          PY
+
+          echo "Rotina diária da Auditoria concluída sem falhas internas."
