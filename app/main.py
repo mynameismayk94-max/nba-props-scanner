@@ -28,6 +28,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth import (AuthError, InvalidCredentials, EmailAlreadyRegistered, authenticate_user, create_session, create_user, create_email_token, consume_email_token, mark_email_verified, update_user_password, initialize_auth_tables, resolve_session, revoke_session)
 from app.billing import initialize_billing_tables
+from app.trial import initialize_trial_tables, grant_trial_eligibility, start_trial_for_user
 from app.asaas_routes import router as asaas_router
 
 from app.teammate_context import (
@@ -104,13 +105,21 @@ def _customer_has_active_entitlement(user_id: int) -> bool:
             cursor.execute(
                 """
                 SELECT 1
-                FROM app_user_entitlements
-                WHERE user_id = %s
-                  AND status = 'active'
-                  AND valid_until > NOW()
+                WHERE EXISTS (
+                    SELECT 1 FROM app_user_entitlements
+                    WHERE user_id = %s
+                      AND status = 'active'
+                      AND valid_until > NOW()
+                )
+                OR EXISTS (
+                    SELECT 1 FROM app_user_trials
+                    WHERE user_id = %s
+                      AND started_at IS NOT NULL
+                      AND expires_at > NOW()
+                )
                 LIMIT 1
                 """,
-                (user_id,),
+                (user_id, user_id),
             )
             active = cursor.fetchone() is not None
 
@@ -859,6 +868,7 @@ def startup_database():
             with get_database_connection() as connection:
                 initialize_auth_tables(connection)
                 initialize_billing_tables(connection)
+                initialize_trial_tables(connection)
             logger.info("Estruturas de autenticação e faturamento disponíveis.")
         except Exception:
             logger.exception("Não foi possível inicializar as estruturas de autenticação/faturamento.")
@@ -1030,6 +1040,8 @@ def customer_login(payload: AuthCredentials, request: Request, response: Respons
     try:
         with get_database_connection() as connection:
             user = authenticate_user(connection, payload.email, payload.password)
+            # Trial eligibility is granted only during a genuinely new registration.
+            start_trial_for_user(connection, user["id"])
             token, expires_at = create_session(connection, user["id"])
         response.set_cookie("nba_session", token, **_auth_cookie_settings())
         return {
@@ -1098,6 +1110,7 @@ def customer_registration(payload: AuthCredentials, request: Request):
         try:
             with get_database_connection() as connection:
                 user_id = create_user(connection, email, payload.password)
+                grant_trial_eligibility(connection, user_id)
                 token = create_email_token(connection, user_id, "verify_email", 24)
         except EmailAlreadyRegistered:
             with get_database_connection() as connection:
