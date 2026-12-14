@@ -92,7 +92,7 @@ _customer_entitlement_cache_lock = threading.Lock()
 
 
 def _customer_has_active_entitlement(user_id: int) -> bool:
-    """Fail closed unless a paid entitlement is currently valid."""
+    """Allow a valid paid entitlement or an active trial; preserve paid access if trial setup fails."""
     now = monotonic()
     with _customer_entitlement_cache_lock:
         cached = _customer_entitlement_cache.get(user_id)
@@ -105,23 +105,28 @@ def _customer_has_active_entitlement(user_id: int) -> bool:
             cursor.execute(
                 """
                 SELECT 1
-                WHERE EXISTS (
-                    SELECT 1 FROM app_user_entitlements
-                    WHERE user_id = %s
-                      AND status = 'active'
-                      AND valid_until > NOW()
-                )
-                OR EXISTS (
-                    SELECT 1 FROM app_user_trials
+                FROM app_user_entitlements
+                WHERE user_id = %s
+                  AND status = 'active'
+                  AND valid_until > NOW()
+                LIMIT 1
+                """,
+                (user_id,),
+            )
+            active = cursor.fetchone() is not None
+            if not active:
+                cursor.execute(
+                    """
+                    SELECT 1
+                    FROM app_user_trials
                     WHERE user_id = %s
                       AND started_at IS NOT NULL
                       AND expires_at > NOW()
+                    LIMIT 1
+                    """,
+                    (user_id,),
                 )
-                LIMIT 1
-                """,
-                (user_id, user_id),
-            )
-            active = cursor.fetchone() is not None
+                active = cursor.fetchone() is not None
 
     with _customer_entitlement_cache_lock:
         if len(_customer_entitlement_cache) > 2000:
