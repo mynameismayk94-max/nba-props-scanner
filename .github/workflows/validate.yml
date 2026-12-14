@@ -5,6 +5,7 @@ on:
     branches:
       - feature/central-contexto-nba
       - feature/comercializacao-acesso
+      - feature/teste-gratuito-7-dias
   pull_request:
     branches:
       - main
@@ -66,7 +67,7 @@ jobs:
           from pathlib import Path
 
           html = Path("index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", html, flags=re.IGNORECASE)
+          scripts = re.findall(r"<script\b(?![^>]*type=['\"]application/ld\+json['\"])[^>]*>([\s\S]*?)</script>", html, flags=re.IGNORECASE)
           Path("/tmp/index-inline.js").write_text("\n".join(scripts), encoding="utf-8")
           assert scripts, "No inline JavaScript blocks found"
           PY

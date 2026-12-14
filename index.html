@@ -3199,6 +3199,9 @@ if (contextRankingWrap) {
   const billingNoticeButton = document.getElementById('billing-onboarding-open');
   let billingCustomerRegistered = null;
   let billingAccessActive = false;
+  let billingTrialActive = false;
+  let billingTrialExpired = false;
+  let billingTrialDaysRemaining = 0;
   let billingAccessEnforced = false;
   let billingAccessUntil = null;
   window.npaBillingAccessEnforced = false;
@@ -3454,20 +3457,38 @@ if (contextRankingWrap) {
       billingNotice.classList.remove('hidden');
       billingCustomerRegistered = Boolean(result.registered);
       billingAccessActive = Boolean(result.access_active);
+      billingTrialActive = Boolean(result.trial_active);
+      billingTrialExpired = Boolean(result.trial_expired);
+      billingTrialDaysRemaining = Number(result.trial_days_remaining || 0);
       billingAccessEnforced = Boolean(result.billing_access_enforced);
       window.npaBillingAccessEnforced = billingAccessEnforced;
-      window.npaBillingAccessActive = billingAccessActive;
+      window.npaBillingAccessActive = billingAccessActive || billingTrialActive;
       showModuleSubscriptionGates();
       const scannerGate = document.getElementById('scanner-subscription-gate');
-      if (scannerGate) scannerGate.classList.toggle('hidden', !billingAccessEnforced || billingAccessActive);
+      if (scannerGate) scannerGate.classList.toggle('hidden', !billingAccessEnforced || billingAccessActive || billingTrialActive);
       billingAccessUntil = result.access_until || null;
-      billingHeaderButton.textContent = billingCustomerRegistered ? 'Minha assinatura' : 'Completar cadastro';
-      billingNoticeButton.textContent = billingCustomerRegistered ? 'Ver planos e formas de pagamento' : 'Completar cadastro';
+      billingHeaderButton.textContent = billingCustomerRegistered ? 'Minha assinatura' : (billingTrialActive ? 'Conhecer planos' : 'Completar cadastro');
+      billingNoticeButton.textContent = billingCustomerRegistered ? 'Ver planos e formas de pagamento' : (billingTrialActive ? 'Conhecer planos' : 'Ver planos e formas de pagamento');
       if (billingAccessActive) {
         billingNotice.classList.add('hidden');
         return;
       }
-      if (result.registered) {
+      if (billingTrialActive) {
+        billingNoticeTitle.textContent = 'Teste gratuito ativo';
+        billingNoticeDescription.textContent = 'Você tem acesso completo à Pesquisa, Auditoria e Contexto NBA. ' + (billingTrialDaysRemaining === 1 ? 'Resta 1 dia do seu período gratuito.' : 'Restam ' + billingTrialDaysRemaining + ' dias do seu período gratuito.') + ' Não é necessário informar dados de pagamento agora.';
+        billingNotice.classList.remove('border-amber-700/60', 'bg-amber-950/30');
+        billingNotice.classList.add('border-emerald-700/60', 'bg-emerald-950/20');
+        billingNotice.classList.remove('hidden');
+        return;
+      }
+      if (billingTrialExpired) {
+        billingNoticeTitle.textContent = 'Seu período gratuito terminou';
+        billingNoticeDescription.textContent = 'Seu acesso às áreas da plataforma foi pausado, mas sua conta e seus registros foram preservados. Conheça os planos para continuar. Os dados financeiros só serão solicitados quando você decidir contratar.';
+        billingNotice.classList.remove('border-emerald-700/60', 'bg-emerald-950/20');
+        billingNotice.classList.add('border-amber-700/60', 'bg-amber-950/30');
+        billingHeaderButton.textContent = billingCustomerRegistered ? 'Minha assinatura' : 'Ver planos';
+        billingNoticeButton.textContent = 'Ver planos e formas de pagamento';
+      } else if (result.registered) {
         billingNoticeTitle.textContent = 'Cadastro financeiro concluído';
         billingNoticeDescription.textContent = 'Seus dados já estão vinculados. Escolha cartão de crédito ou boleto para contratar o plano mensal de R$ 34,90. O acesso será liberado somente após a confirmação do pagamento.';
         billingNotice.classList.remove('border-amber-700/60', 'bg-amber-950/30');
