@@ -5,6 +5,7 @@ on:
     branches:
       - feature/central-contexto-nba
       - feature/comercializacao-acesso
+      - feature/teste-gratuito-7-dias
   pull_request:
     branches:
       - main
