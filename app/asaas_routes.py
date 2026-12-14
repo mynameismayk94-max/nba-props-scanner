@@ -19,6 +19,7 @@ from app.asaas_client import (
 )
 from app.asaas_webhook_processor import process_pending_webhook_events
 from app.asaas_reconciliation import reconcile_asaas_event, reconcile_authenticated_payment
+from app.trial import get_trial_status
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -892,15 +893,26 @@ def billing_customer_status(request: Request):
                 )
                 entitlement = cursor.fetchone()
                 access_active = bool(entitlement and entitlement[2])
+            trial = get_trial_status(connection, int(user["id"]))
         return {
             "ok": True,
             "registered": registered,
             "access_active": access_active,
+            "trial_eligible": trial["eligible"],
+            "trial_active": trial["active"],
+            "trial_expired": trial["expired"],
+            "trial_started_at": trial["started_at"],
+            "trial_expires_at": trial["expires_at"],
+            "trial_days_remaining": trial["days_remaining"],
             "billing_access_enforced": os.getenv("BILLING_ACCESS_ENFORCEMENT", "false").lower() == "true",
             "access_until": entitlement[1].isoformat() if entitlement and entitlement[1] else None,
             "message": (
                 "Assinatura ativa. Seu acesso está liberado."
                 if access_active else
+                "Teste gratuito ativo. Seu acesso está liberado."
+                if trial["active"] else
+                "Seu período gratuito terminou. Escolha um plano para continuar."
+                if trial["expired"] else
                 "Cadastro financeiro já vinculado à sua conta."
                 if registered else "Cadastro financeiro ainda não realizado."
             ),
