@@ -39,8 +39,8 @@ def normalize_email(email: str) -> str:
 
 def hash_password(password: str) -> str:
     """Return a versioned PBKDF2 hash; never store or log the raw password."""
-    if not isinstance(password, str) or len(password) < 12 or len(password) > 128:
-        raise ValueError("A senha deve ter entre 12 e 128 caracteres.")
+    if not isinstance(password, str) or len(password) < 8 or len(password) > 128:
+        raise ValueError("A senha deve ter entre 8 e 128 caracteres.")
     salt = secrets.token_bytes(_PASSWORD_SALT_BYTES)
     digest = hashlib.pbkdf2_hmac(
         "sha256", password.encode("utf-8"), salt, _PASSWORD_ITERATIONS
