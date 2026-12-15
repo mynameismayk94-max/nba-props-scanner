@@ -884,7 +884,7 @@ def startup_database():
 
 class AuthCredentials(BaseModel):
     email: str = Field(min_length=3, max_length=254)
-    password: str = Field(min_length=12, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
 
 
 class AuthEmail(BaseModel):
@@ -897,7 +897,7 @@ class AuthToken(BaseModel):
 
 class AuthPasswordReset(BaseModel):
     token: str = Field(min_length=20, max_length=256)
-    password: str = Field(min_length=12, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
 
 
 def _send_customer_email(recipient: str, subject: str, body: str, html_body: Optional[str] = None):
