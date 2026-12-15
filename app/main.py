@@ -84,7 +84,7 @@ _CUSTOMER_SESSION_CACHE_TTL = 15
 _customer_session_cache = {}
 _customer_session_cache_lock = threading.Lock()
 _AUTH_PUBLIC_PATHS = {
-    "/", "/sitemap.xml", "/health", "/auth/config", "/auth/login", "/auth/me",
+    "/", "/sitemap.xml", "/pesquisa-nba", "/auditoria", "/contexto-nba", "/health", "/auth/config", "/auth/login", "/auth/me",
     "/auth/logout", "/auth/register", "/auth/verify-email",
     "/auth/password-reset/request", "/auth/password-reset/confirm",
     "/docs", "/redoc", "/openapi.json", "/webhooks/asaas",
@@ -8646,8 +8646,14 @@ def gap_validation(market: str = Query(default="assists"), score_band: str = Que
     }
 
 
-# Página inicial do Scanner, servida pelo mesmo domínio da API no Render.
-INDEX_FILE = Path(__file__).resolve().parent.parent / "index.html"
+# Páginas públicas do NBA Props Analytics.
+PUBLIC_ROOT = Path(__file__).resolve().parent.parent
+INDEX_FILE = PUBLIC_ROOT / "index.html"
+PUBLIC_PAGES = {
+    "pesquisa": PUBLIC_ROOT / "public" / "pesquisa-nba.html",
+    "auditoria": PUBLIC_ROOT / "public" / "auditoria.html",
+    "contexto": PUBLIC_ROOT / "public" / "contexto-nba.html",
+}
 
 
 @app.get("/", include_in_schema=False)
@@ -8657,14 +8663,34 @@ def home():
     return FileResponse(INDEX_FILE, media_type="text/html")
 
 
+@app.get("/pesquisa-nba", include_in_schema=False)
+def public_pesquisa_nba():
+    return FileResponse(PUBLIC_PAGES["pesquisa"], media_type="text/html")
+
+
+@app.get("/auditoria", include_in_schema=False)
+def public_auditoria():
+    return FileResponse(PUBLIC_PAGES["auditoria"], media_type="text/html")
+
+
+@app.get("/contexto-nba", include_in_schema=False)
+def public_contexto_nba():
+    return FileResponse(PUBLIC_PAGES["contexto"], media_type="text/html")
+
+
 @app.get("/sitemap.xml", include_in_schema=False)
 def sitemap():
-    """Sitemap público mínimo; não expõe rotas internas ou áreas autenticadas."""
-    xml = '''<?xml version="1.0" encoding="UTF-8"?>
+    """Lista somente páginas públicas destinadas à indexação."""
+    urls = [
+        "https://nbapropsanalytics.com.br/",
+        "https://nbapropsanalytics.com.br/pesquisa-nba",
+        "https://nbapropsanalytics.com.br/auditoria",
+        "https://nbapropsanalytics.com.br/contexto-nba",
+    ]
+    entries = "\n".join(f"  <url><loc>{url}</loc></url>" for url in urls)
+    xml = f'''<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://nbapropsanalytics.com.br/</loc>
-  </url>
+{entries}
 </urlset>
 '''
     return Response(content=xml, media_type="application/xml")
