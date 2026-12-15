@@ -4,6 +4,7 @@ import re
 import os
 import secrets
 import hashlib
+import html as html_module
 from email.utils import parseaddr
 import threading
 from collections import deque
@@ -897,7 +898,7 @@ class AuthPasswordReset(BaseModel):
     password: str = Field(min_length=12, max_length=128)
 
 
-def _send_customer_email(recipient: str, subject: str, body: str):
+def _send_customer_email(recipient: str, subject: str, body: str, html_body: Optional[str] = None):
     """Send transactional mail through Brevo's HTTPS API (Render free blocks SMTP)."""
     api_key = os.getenv("BREVO_API_KEY")
     sender_config = os.getenv("SMTP_FROM")
@@ -921,6 +922,7 @@ def _send_customer_email(recipient: str, subject: str, body: str):
             "to": [{"email": recipient}],
             "subject": subject,
             "textContent": body,
+            **({"htmlContent": html_body} if html_body else {}),
         },
         timeout=(5, 15),
     )
@@ -1112,12 +1114,14 @@ def customer_registration(payload: AuthCredentials, request: Request):
     try:
         from app.auth import normalize_email
         email = normalize_email(payload.email)
+        is_new_account = True
         try:
             with get_database_connection() as connection:
                 user_id = create_user(connection, email, payload.password)
                 grant_trial_eligibility(connection, user_id)
                 token = create_email_token(connection, user_id, "verify_email", 24)
         except EmailAlreadyRegistered:
+            is_new_account = False
             with get_database_connection() as connection:
                 with connection.cursor() as cursor:
                     cursor.execute(
@@ -1125,18 +1129,63 @@ def customer_registration(payload: AuthCredentials, request: Request):
                         (email,),
                     )
                     existing = cursor.fetchone()
-                if not existing or not existing[1] or existing[2]:
-                    return {"status": "pending_verification", "message": "Se o cadastro puder ser concluído, enviaremos um link de confirmação."}
-                user_id = int(existing[0])
-                token = create_email_token(connection, user_id, "verify_email", 24)
+                    if not existing or not existing[1] or existing[2]:
+                        return {
+                            "status": "pending_verification",
+                            "message": "Se este endereço puder receber uma confirmação, enviaremos as instruções por e-mail.",
+                        }
+                    user_id = int(existing[0])
+                    cursor.execute(
+                        """
+                        SELECT EXTRACT(EPOCH FROM (NOW() - MAX(created_at)))
+                        FROM app_user_tokens
+                        WHERE user_id = %s AND purpose = 'verify_email'
+                        """,
+                        (user_id,),
+                    )
+                    last_sent_seconds = cursor.fetchone()[0]
+                    if last_sent_seconds is not None and float(last_sent_seconds) < 60:
+                        wait_seconds = max(1, 60 - int(float(last_sent_seconds)))
+                        return {
+                            "status": "cooldown",
+                            "message": f"Uma confirmação já foi enviada recentemente. Aguarde {wait_seconds} segundos antes de solicitar novamente.",
+                        }
+                    token = create_email_token(connection, user_id, "verify_email", 24)
         link = _customer_action_url("verify", token)
+        safe_link = html_module.escape(link, quote=True)
+        email_text = (
+            "Olá! Confirme seu e-mail para ativar sua conta no NBA Props Analytics.\n\n"
+            "Clique no link abaixo para confirmar (válido por 24 horas):\n" + link +
+            "\n\nSe você não solicitou este cadastro, ignore esta mensagem."
+        )
+        email_html = (
+            '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1.0"></head>'
+            '<body style="margin:0;padding:24px;background:#0b1220;font-family:Arial,sans-serif;color:#e5e7eb;">'
+            '<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center">'
+            '<table role="presentation" width="100%" style="max-width:560px;background:#111827;border-radius:12px;padding:28px;">'
+            '<tr><td><h1 style="margin:0 0 16px;color:#ffffff;font-size:22px;">Confirme seu e-mail</h1>'
+            '<p style="font-size:15px;line-height:1.6;">Olá! Para ativar sua conta no NBA Props Analytics, confirme que este endereço de e-mail é seu.</p>'
+            '<p style="margin:28px 0;"><a href="' + safe_link + '" style="display:inline-block;padding:14px 22px;background:#059669;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:bold;">Confirmar e-mail</a></p>'
+            '<p style="font-size:13px;line-height:1.6;color:#cbd5e1;">Se o botão não funcionar, copie e cole este endereço no navegador:</p>'
+            '<p style="font-size:12px;line-height:1.6;word-break:break-all;"><a href="' + safe_link + '" style="color:#6ee7b7;">' + safe_link + '</a></p>'
+            '<p style="font-size:12px;color:#9ca3af;margin-top:24px;">Este link expira em 24 horas. Se você não solicitou o cadastro, ignore esta mensagem.</p>'
+            '</td></tr></table></td></tr></table></body></html>'
+        )
         _send_customer_email(
             email,
             "Confirme seu acesso ao NBA Props Analytics",
-            "Olá! Confirme seu e-mail para ativar sua conta no NBA Props Analytics. "
-            "O link expira em 24 horas: " + link,
+            email_text,
+            html_body=email_html,
         )
-        return {"status": "pending_verification", "message": "Se o cadastro puder ser concluído, enviaremos um link de confirmação."}
+        message = (
+            "Cadastro recebido! Enviamos um link de confirmação para seu e-mail. "
+            "Abra a mensagem e toque em “Confirmar e-mail” para ativar sua conta. "
+            "Se não encontrar, confira também Spam ou Lixo eletrônico."
+            if is_new_account else
+            "Enviamos uma nova mensagem de confirmação. Abra o e-mail e toque em “Confirmar e-mail”."
+        )
+        return {"status": "pending_verification", "message": message}
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     except Exception:
