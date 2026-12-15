@@ -84,7 +84,7 @@ _CUSTOMER_SESSION_CACHE_TTL = 15
 _customer_session_cache = {}
 _customer_session_cache_lock = threading.Lock()
 _AUTH_PUBLIC_PATHS = {
-    "/", "/sitemap.xml", "/pesquisa-nba", "/auditoria", "/contexto-nba", "/health", "/auth/config", "/auth/login", "/auth/me",
+    "/", "/robots.txt", "/sitemap.xml", "/pesquisa-nba", "/auditoria", "/contexto-nba", "/health", "/auth/config", "/auth/login", "/auth/me",
     "/auth/logout", "/auth/register", "/auth/verify-email",
     "/auth/password-reset/request", "/auth/password-reset/confirm",
     "/docs", "/redoc", "/openapi.json", "/webhooks/asaas",
@@ -8676,6 +8676,24 @@ def public_auditoria():
 @app.get("/contexto-nba", include_in_schema=False)
 def public_contexto_nba():
     return FileResponse(PUBLIC_PAGES["contexto"], media_type="text/html")
+
+
+@app.get("/robots.txt", include_in_schema=False)
+def robots_txt():
+    """Permite rastreamento das páginas públicas e informa o sitemap."""
+    rules = """User-agent: *
+Allow: /
+Disallow: /auth/
+Disallow: /billing/
+Disallow: /admin/
+Disallow: /docs
+Disallow: /redoc
+Disallow: /openapi.json
+Disallow: /health
+
+Sitemap: https://nbapropsanalytics.com.br/sitemap.xml
+"""
+    return Response(content=rules, media_type="text/plain")
 
 
 @app.get("/sitemap.xml", include_in_schema=False)
