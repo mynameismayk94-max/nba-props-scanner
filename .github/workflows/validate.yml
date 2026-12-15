@@ -8,6 +8,7 @@ on:
       - feature/teste-gratuito-7-dias
       - fix/email-confirmation-ux
       - fix/team-recent-form-and-abbr-normalization
+      - fix/asaas-mobile-phone-validation
   pull_request:
     branches:
       - main
