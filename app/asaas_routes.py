@@ -488,7 +488,7 @@ def create_billing_checkout(payload: BillingCheckoutRequest, request: Request):
 class BillingCustomerProfile(BaseModel):
     name: str = Field(min_length=3, max_length=100)
     cpf: str = Field(min_length=11, max_length=14)
-    phone: str = Field(min_length=10, max_length=16)
+    phone: str = Field(min_length=10, max_length=24)
     address: str = Field(min_length=3, max_length=150)
     addressNumber: str = Field(min_length=1, max_length=20)
     postalCode: str = Field(min_length=8, max_length=9)
