@@ -500,6 +500,23 @@ def _only_digits(value: str) -> str:
     return "".join(character for character in value if character.isdigit())
 
 
+def normalize_brazilian_mobile_phone(value: str) -> str:
+    """Normalize a Brazilian mobile number, accepting an optional +55 prefix."""
+    phone = _only_digits(value)
+    if len(phone) in (12, 13) and phone.startswith("55"):
+        phone = phone[2:]
+    return phone
+
+
+def is_valid_brazilian_mobile_phone(phone: str) -> bool:
+    """Accept DDD + Brazilian mobile subscriber number, not a landline."""
+    if len(phone) == 11:
+        return phone[2] == "9"
+    if len(phone) == 10:
+        return phone[2] in "6789"
+    return False
+
+
 def _valid_cpf(value: str) -> bool:
     cpf = _only_digits(value)
     if len(cpf) != 11 or cpf == cpf[0] * 11:
@@ -1561,7 +1578,7 @@ def register_billing_customer(
 
     name = " ".join(profile.name.split())
     cpf = _only_digits(profile.cpf)
-    phone = _only_digits(profile.phone)
+    phone = normalize_brazilian_mobile_phone(profile.phone)
     address = " ".join(profile.address.split())
     address_number = " ".join(profile.addressNumber.split())
     postal_code = _only_digits(profile.postalCode)
@@ -1575,8 +1592,11 @@ def register_billing_customer(
         raise HTTPException(status_code=422, detail="Telefone inválido. Informe DDD e número.")
     if not _valid_cpf(cpf):
         raise HTTPException(status_code=422, detail="CPF inválido.")
-    if len(phone) not in (10, 11):
-        raise HTTPException(status_code=422, detail="Telefone inválido. Informe DDD e número.")
+    if not is_valid_brazilian_mobile_phone(phone):
+        raise HTTPException(
+            status_code=422,
+            detail="Celular inválido. Informe um número móvel com DDD, incluindo o nono dígito quando aplicável.",
+        )
     if len(address) < 3 or not address_number:
         raise HTTPException(status_code=422, detail="Informe o endereço e o número.")
     if len(postal_code) != 8:
