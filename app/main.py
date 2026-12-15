@@ -27,6 +27,8 @@ from fastapi.security import APIKeyHeader
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.team_codes import normalize_team_abbreviation, espn_team_slug
+
 from app.auth import (AuthError, InvalidCredentials, EmailAlreadyRegistered, authenticate_user, create_session, create_user, create_email_token, consume_email_token, mark_email_verified, update_user_password, initialize_auth_tables, resolve_session, revoke_session)
 from app.billing import initialize_billing_tables
 from app.trial import initialize_trial_tables, grant_trial_eligibility, start_trial_for_user
@@ -2266,7 +2268,7 @@ def get_completed_team_games(
                 .get("abbreviation")
             )
 
-            if competitor_team == team_abbr:
+            if normalize_team_abbreviation(competitor_team) == normalize_team_abbreviation(team_abbr):
                 home_away = competitor.get("homeAway")
             else:
                 opponent = competitor_team
@@ -2481,7 +2483,7 @@ def get_team_defense_history(
     if force_refresh:
         schedule = request_json(
             f"https://site.api.espn.com/apis/site/v2/sports/"
-            f"basketball/nba/teams/{team_abbr.lower()}/schedule",
+            f"basketball/nba/teams/{espn_team_slug(team_abbr)}/schedule",
             {"season": season_year(target_date)}
         )
         schedule_games = get_completed_team_games(
@@ -2782,7 +2784,7 @@ def fetch_team_schedule_cached(
 ) -> tuple:
     """Consulta a agenda da equipe e mantém cache curto para reduzir chamadas à ESPN."""
     data = request_json(
-        TEAM_SCHEDULE_URL.format(team=team_abbr.lower()),
+        TEAM_SCHEDULE_URL.format(team=espn_team_slug(team_abbr)),
         {"season": season}
     )
     completed_games = []
@@ -2801,8 +2803,9 @@ def fetch_team_schedule_cached(
         competitors = competition.get("competitors") or []
         own = next((
             item for item in competitors
-            if (item.get("team") or {}).get("abbreviation", "").upper()
-            == team_abbr.upper()
+            if normalize_team_abbreviation(
+                (item.get("team") or {}).get("abbreviation")
+            ) == normalize_team_abbreviation(team_abbr)
         ), None)
         if own is None:
             continue
@@ -3007,7 +3010,8 @@ def fetch_espn_games(
         games_context_start = time.perf_counter()
         recent_form_cache_before = _cache_metrics(fetch_team_schedule_cached)
         if team_abbreviations:
-            with ThreadPoolExecutor(max_workers=min(10, len(team_abbreviations))) as executor:
+            # Menos chamadas simultâneas reduzem a pressão sobre a API pública da ESPN.
+            with ThreadPoolExecutor(max_workers=min(4, len(team_abbreviations))) as executor:
                 futures = {
                     executor.submit(fetch_team_recent_form, team_abbr, selected_date): team_abbr
                     for team_abbr in team_abbreviations
@@ -6149,16 +6153,7 @@ def collect_results(
     completed_game_context = {}
 
     def normalize_audit_team_abbreviation(value):
-        abbreviation = str(value or "").strip().upper()
-        aliases = {
-            "UTAH": "UTA",
-            "NO": "NOP",
-            "NY": "NYK",
-            "GS": "GSW",
-            "SA": "SAS",
-            "WSH": "WAS",
-        }
-        return aliases.get(abbreviation, abbreviation)
+        return normalize_team_abbreviation(value)
 
     for game in schedule.get("games", []):
 
