@@ -6,6 +6,7 @@ on:
       - feature/central-contexto-nba
       - feature/comercializacao-acesso
       - feature/teste-gratuito-7-dias
+      - fix/email-confirmation-ux
   pull_request:
     branches:
       - main

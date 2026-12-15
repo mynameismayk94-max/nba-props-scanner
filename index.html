@@ -774,7 +774,7 @@
     </div>
     <div id="auth-view-register" class="hidden">
       <h1 class="text-white font-bold text-lg">Criar acesso</h1>
-      <p class="text-gray-400 text-xs mt-1 mb-5">Você receberá um link para confirmar seu e-mail.</p>
+      <p class="text-gray-400 text-xs mt-1 mb-5">Após o cadastro, enviaremos um link para confirmar seu e-mail. A confirmação pode ser feita pelo aplicativo de e-mail ou pelo navegador.</p>
       <form id="customer-register-form" class="space-y-3">
         <input class="auth-field" type="email" name="email" placeholder="Seu e-mail" autocomplete="email" required maxlength="254">
         <div class="auth-password-wrap"><input class="auth-field" type="password" name="password" placeholder="Crie uma senha (mínimo 12 caracteres)" autocomplete="new-password" required minlength="12" maxlength="128"><button class="auth-password-toggle" type="button" data-password-toggle aria-label="Mostrar senha" aria-pressed="false" title="Mostrar senha"><svg data-eye-icon xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
@@ -3127,10 +3127,15 @@ if (contextRankingWrap) {
       message(error.message, true);
     } finally {
       form.dataset.submitting = 'false';
-      submit.disabled = false;
       submit.classList.remove('is-loading');
       submit.removeAttribute('aria-busy');
-      submit.textContent = originalLabel;
+      if (form.dataset.confirmationSent === 'true') {
+        submit.disabled = true;
+        submit.textContent = 'Confirmação enviada';
+      } else {
+        submit.disabled = false;
+        submit.textContent = originalLabel;
+      }
     }
   };
   document.getElementById('customer-login-form').addEventListener('submit', event => handleAuthSubmit(event.currentTarget, event, 'Entrando...', async form => {
@@ -3148,9 +3153,21 @@ if (contextRankingWrap) {
     document.documentElement.classList.remove('auth-initializing');
     requestAnimationFrame(() => window.scrollTo(0, 0));
   }));
-  document.getElementById('customer-register-form').addEventListener('submit', event => handleAuthSubmit(event.currentTarget, event, 'Criando conta...', async form => {
+  const registerForm = document.getElementById('customer-register-form');
+  registerForm.addEventListener('input', () => {
+    if (registerForm.dataset.confirmationSent === 'true') {
+      registerForm.dataset.confirmationSent = 'false';
+      const button = registerForm.querySelector('button[type="submit"]');
+      button.disabled = false;
+      button.textContent = 'Enviar confirmação';
+    }
+  });
+  registerForm.addEventListener('submit', event => handleAuthSubmit(event.currentTarget, event, 'Criando conta...', async form => {
     const data = Object.fromEntries(new FormData(form));
     const result = await request('/auth/register', data);
+    if (result.status === 'pending_verification') {
+      form.dataset.confirmationSent = 'true';
+    }
     message(result.message || 'Confira sua caixa de entrada.');
   }));
   document.getElementById('customer-reset-request-form').addEventListener('submit', event => handleAuthSubmit(event.currentTarget, event, 'Enviando...', async form => {
