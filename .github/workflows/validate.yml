@@ -7,6 +7,7 @@ on:
       - feature/comercializacao-acesso
       - feature/teste-gratuito-7-dias
       - fix/email-confirmation-ux
+      - fix/team-recent-form-and-abbr-normalization
   pull_request:
     branches:
       - main
