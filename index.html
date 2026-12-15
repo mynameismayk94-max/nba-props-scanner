@@ -3112,7 +3112,7 @@ if (contextRankingWrap) {
   );
   const handleAuthSubmit = async (form, event, loadingLabel, action) => {
     event.preventDefault();
-    if (form.dataset.submitting === 'true') return;
+    if (form.dataset.submitting === 'true' || form.dataset.keepSubmitDisabled === 'true') return;
     const submit = form.querySelector('button[type="submit"]');
     if (!submit) return;
     const originalLabel = submit.textContent;
