@@ -116,7 +116,25 @@ async function wakeOrigin() {
   });
 }
 
-async function proxyToRender(request) {
+async function isOriginReady(timeoutMs = 1500) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(ORIGIN + "/health", {
+      method: "GET",
+      headers: { "Accept": "application/json", "Cache-Control": "no-cache" },
+      redirect: "manual",
+      signal: controller.signal,
+    });
+    return response.ok;
+  } catch (_) {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function proxyToRender(request, markOriginReady = false) {
   const incoming = new URL(request.url);
   const target = new URL(incoming.pathname + incoming.search, ORIGIN);
   const headers = new Headers(request.headers);
@@ -128,7 +146,20 @@ async function proxyToRender(request) {
     body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body,
     redirect: "manual",
   });
-  return fetch(upstreamRequest);
+  const response = await fetch(upstreamRequest);
+
+  if (!markOriginReady) return response;
+
+  const responseHeaders = new Headers(response.headers);
+  responseHeaders.append(
+    "Set-Cookie",
+    READY_COOKIE + "=1; Max-Age=" + READY_TTL_SECONDS + "; Path=/; Secure; HttpOnly; SameSite=Lax"
+  );
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: responseHeaders,
+  });
 }
 
 export default {
@@ -151,8 +182,16 @@ export default {
     const isAppEntry = url.pathname === "/" && request.method === "GET"
       && (request.headers.get("Accept") || "").includes("text/html");
 
+    // If Render is already awake, pass the first page request through directly.
+    // Only show the branded waiting screen when the health probe is slow or unavailable.
     if (isAppEntry && !hasReadyCookie(request)) {
-      return loadingPage();
+      const ready = await isOriginReady();
+      if (!ready) return loadingPage();
+      try {
+        return await proxyToRender(request, true);
+      } catch (_) {
+        return loadingPage();
+      }
     }
 
     try {
