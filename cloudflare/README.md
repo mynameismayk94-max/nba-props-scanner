@@ -8,7 +8,8 @@ Entregar uma tela de espera estática na borda quando o usuário abre a aplicaç
 
 - Domínio público: `nbapropsanalytics.com.br`
 - Origem atual: `https://nba-props-scanner.onrender.com`
-- Apenas a navegação HTML GET de `/` recebe a tela de espera.
+- Apenas a navegação HTML GET de `/` recebe tratamento especial.
+- Na primeira visita sem cookie temporário, o Worker testa `/health` por até 1,5 segundo: se o Render já estiver pronto, entrega a página diretamente; se estiver lento/indisponível, mostra a tela de espera.
 - `/__npa_wake` é atendido pelo Worker e consulta `/health` na origem.
 - APIs, arquivos estáticos, autenticação, cobrança, sitemap e páginas públicas continuam sendo encaminhados à aplicação atual.
 - O cookie temporário `npa_origin_ready` dura 10 segundos; o cookie de sessão `nba_session` continua sendo gerenciado pelo FastAPI.
@@ -44,6 +45,7 @@ Depois da ativação, testar imediatamente o domínio principal, login com uma c
 ## Limitações conhecidas
 
 - Publicar apenas em `workers.dev` não intercepta o domínio principal.
-- A primeira chamada a `/__npa_wake` pode demorar enquanto o Render inicializa; a tela estática permanece visível no navegador.
+- Na primeira visita sem cookie, o teste de saúde tem limite de 1,5 segundo para não segurar a navegação; se exceder esse tempo, a tela estática aparece e o navegador continua consultando `/__npa_wake`.
+- A tela de espera não deve aparecer quando `/health` responde dentro desse limite. Se a inicialização do Render levar mais de 1,5 segundo, ela aparece enquanto o serviço acorda.
 - As páginas SEO fora de `/` continuam sendo servidas pela origem; não recebem a tela de espera.
 - Se a origem não responder, a tela continua aguardando; erros de proxy em outras rotas retornam uma mensagem genérica de indisponibilidade.
