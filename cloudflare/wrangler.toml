@@ -1,0 +1,11 @@
+name = "nba-props-analytics-edge"
+main = "worker.js"
+compatibility_date = "2026-12-16"
+workers_dev = true
+
+# Ative estas rotas somente depois de a zona nbapropsanalytics.com.br
+# estar ativa no Cloudflare e os registros DNS terem sido conferidos.
+routes = [
+  { pattern = "nbapropsanalytics.com.br/*", zone_name = "nbapropsanalytics.com.br" },
+  { pattern = "www.nbapropsanalytics.com.br/*", zone_name = "nbapropsanalytics.com.br" }
+]
