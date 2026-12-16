@@ -3110,6 +3110,24 @@ if (contextRankingWrap) {
   document.querySelectorAll('[data-auth-view]').forEach(button =>
     button.addEventListener('click', () => showView(button.dataset.authView))
   );
+  const startPasswordResetCooldown = form => {
+    const until = Date.now() + 60000;
+    form.dataset.resetCooldownUntil = String(until);
+    const submit = form.querySelector('button[type="submit"]');
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      if (remaining > 0) {
+        submit.disabled = true;
+        submit.textContent = 'Aguarde ' + remaining + 's';
+        window.setTimeout(tick, 1000);
+      } else {
+        delete form.dataset.resetCooldownUntil;
+        submit.disabled = false;
+        submit.textContent = 'Enviar instruções';
+      }
+    };
+    tick();
+  };
   const handleAuthSubmit = async (form, event, loadingLabel, action) => {
     event.preventDefault();
     if (form.dataset.submitting === 'true') return;
@@ -3129,9 +3147,13 @@ if (contextRankingWrap) {
       form.dataset.submitting = 'false';
       submit.classList.remove('is-loading');
       submit.removeAttribute('aria-busy');
+      const resetUntil = Number(form.dataset.resetCooldownUntil || 0);
       if (form.dataset.confirmationSent === 'true') {
         submit.disabled = true;
         submit.textContent = 'Confirmação enviada';
+      } else if (resetUntil > Date.now()) {
+        submit.disabled = true;
+        submit.textContent = 'Aguarde ' + Math.ceil((resetUntil - Date.now()) / 1000) + 's';
       } else {
         submit.disabled = false;
         submit.textContent = originalLabel;
@@ -3173,6 +3195,7 @@ if (contextRankingWrap) {
   document.getElementById('customer-reset-request-form').addEventListener('submit', event => handleAuthSubmit(event.currentTarget, event, 'Enviando...', async form => {
     const data = Object.fromEntries(new FormData(form));
     const result = await request('/auth/password-reset/request', data);
+    startPasswordResetCooldown(form);
     message(result.message || 'Confira seu e-mail.');
   }));
   document.getElementById('customer-reset-confirm-form').addEventListener('submit', event => handleAuthSubmit(event.currentTarget, event, 'Atualizando...', async form => {
