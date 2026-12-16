@@ -1114,7 +1114,7 @@ def customer_registration(payload: AuthCredentials, request: Request):
     if not all(os.getenv(key) for key in ("BREVO_API_KEY", "SMTP_FROM")):
         raise HTTPException(status_code=503, detail="Confirmação por e-mail ainda não está configurada.")
     try:
-        from app.auth import claim_password_reset_request, normalize_email
+        from app.auth import normalize_email
         email = normalize_email(payload.email)
         is_new_account = True
         try:
@@ -1217,7 +1217,7 @@ def customer_password_reset_request(payload: AuthEmail, request: Request):
         raise HTTPException(status_code=503, detail="Recuperação por e-mail ainda não está configurada.")
     generic = {"status": "ok", "message": "Se o e-mail estiver cadastrado, enviaremos as instruções."}
     try:
-        from app.auth import normalize_email
+        from app.auth import claim_password_reset_request, normalize_email
         email = normalize_email(payload.email)
         with get_database_connection() as connection:
             with connection.cursor() as cursor:
