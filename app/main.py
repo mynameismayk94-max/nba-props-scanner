@@ -1114,7 +1114,7 @@ def customer_registration(payload: AuthCredentials, request: Request):
     if not all(os.getenv(key) for key in ("BREVO_API_KEY", "SMTP_FROM")):
         raise HTTPException(status_code=503, detail="Confirmação por e-mail ainda não está configurada.")
     try:
-        from app.auth import normalize_email
+        from app.auth import claim_password_reset_request, normalize_email
         email = normalize_email(payload.email)
         is_new_account = True
         try:
@@ -1223,7 +1223,11 @@ def customer_password_reset_request(payload: AuthEmail, request: Request):
             with connection.cursor() as cursor:
                 cursor.execute("SELECT id, is_active, email_verified_at FROM app_users WHERE email = %s", (email,))
                 row = cursor.fetchone()
-            token = create_email_token(connection, int(row[0]), "reset_password", 1) if row and row[1] and row[2] else None
+            token = None
+            if row and row[1] and row[2]:
+                user_id = int(row[0])
+                if claim_password_reset_request(connection, user_id, cooldown_seconds=60):
+                    token = create_email_token(connection, user_id, "reset_password", 1)
         if token:
             link = _customer_action_url("reset", token)
             _send_customer_email(
