@@ -26,7 +26,7 @@ Para validar sem tocar no domínio:
 4. Testar somente o endereço `workers.dev` desse Worker isolado.
 5. Manter o Worker original `nba-props-analytics-edge` e suas rotas exatamente como estão.
 
-O arquivo `wrangler.test.toml` contém essa identidade isolada para um deploy via Wrangler, sem rotas. A validação pelo painel pode usar o mesmo nome e o mesmo código.
+O arquivo `wrangler.test.toml` contém essa identidade isolada para um deploy via Wrangler, sem rotas. A validação pelo painel pode usar o mesmo nome e o mesmo código. A suíte automatizada cobre o caminho de origem pronta, origem indisponível, endpoint de despertar e encaminhamento de rotas públicas.
 
 ## Etapa 1 — publicar sem tocar no domínio
 
