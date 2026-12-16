@@ -100,6 +100,14 @@ def initialize_auth_tables(connection) -> None:
         )
         cursor.execute(
             """
+            CREATE TABLE IF NOT EXISTS app_password_reset_limits (
+                user_id BIGINT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+                last_requested_at TIMESTAMPTZ NOT NULL
+            )
+            """
+        )
+        cursor.execute(
+            """
             CREATE TABLE IF NOT EXISTS app_user_tokens (
                 id BIGSERIAL PRIMARY KEY,
                 user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -237,6 +245,26 @@ def create_email_token(connection, user_id: int, purpose: str, lifetime_hours: i
             (user_id, token_hash, purpose, lifetime_hours),
         )
     return token
+
+
+def claim_password_reset_request(connection, user_id: int, cooldown_seconds: int = 60) -> bool:
+    """Atomically allow one reset email per user per cooldown window."""
+    if cooldown_seconds < 1 or cooldown_seconds > 3600:
+        raise ValueError("Intervalo de recuperação fora do limite permitido.")
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO app_password_reset_limits (user_id, last_requested_at)
+            VALUES (%s, NOW())
+            ON CONFLICT (user_id) DO UPDATE
+            SET last_requested_at = NOW()
+            WHERE app_password_reset_limits.last_requested_at
+                <= NOW() - (%s * INTERVAL '1 second')
+            RETURNING user_id
+            """,
+            (user_id, cooldown_seconds),
+        )
+        return cursor.fetchone() is not None
 
 
 def consume_email_token(connection, token: str, purpose: str) -> Optional[int]:
