@@ -1132,14 +1132,19 @@ def customer_registration(payload: AuthCredentials, request: Request):
                     )
                     existing = cursor.fetchone()
                     if not existing or not existing[1] or existing[2]:
-                        return {
-                            "status": "account_help",
-                            "message": (
+                        message = (
+                            "Este e-mail já possui uma conta cadastrada. Para acessar, "
+                            "volte à tela de login e utilize a opção “Esqueci minha senha” "
+                            "para redefinir sua senha."
+                            if existing and existing[2]
+                            else (
+                                "Não foi possível concluir o cadastro com este e-mail. "
                                 "Se você já possui uma conta, volte ao login ou use "
                                 "“Esqueci minha senha”. Se ainda precisa confirmar seu "
                                 "e-mail, confira sua caixa de entrada e a pasta de spam."
-                            ),
-                        }
+                            )
+                        )
+                        return {"status": "account_help", "message": message}
                     user_id = int(existing[0])
                     cursor.execute(
                         """
