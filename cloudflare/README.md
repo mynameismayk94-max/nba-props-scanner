@@ -15,6 +15,19 @@ Entregar uma tela de espera estática na borda quando o usuário abre a aplicaç
 - O cookie temporário `npa_origin_ready` dura 10 segundos; o cookie de sessão `nba_session` continua sendo gerenciado pelo FastAPI.
 - O Worker não altera autenticação, banco de dados, trial, pagamentos ou dados de clientes.
 
+## Validação isolada (antes de atualizar o Worker de produção)
+
+O Worker atualmente associado às rotas do domínio não deve ser atualizado durante o teste, porque uma nova publicação nele também altera o comportamento de produção.
+
+Para validar sem tocar no domínio:
+1. Criar um segundo Worker com o nome `nba-props-analytics-edge-test`.
+2. Publicar nele o conteúdo de `worker.js`.
+3. Não adicionar nenhuma rota de domínio a esse Worker de teste.
+4. Testar somente o endereço `workers.dev` desse Worker isolado.
+5. Manter o Worker original `nba-props-analytics-edge` e suas rotas exatamente como estão.
+
+O arquivo `wrangler.test.toml` contém essa identidade isolada para um deploy via Wrangler, sem rotas. A validação pelo painel pode usar o mesmo nome e o mesmo código.
+
 ## Etapa 1 — publicar sem tocar no domínio
 
 O arquivo `wrangler.toml` mantém `workers_dev = true` e NÃO declara rotas de domínio. Isso é intencional: o primeiro deploy deve ficar restrito ao endereço `workers.dev`.
