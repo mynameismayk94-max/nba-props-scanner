@@ -1133,8 +1133,12 @@ def customer_registration(payload: AuthCredentials, request: Request):
                     existing = cursor.fetchone()
                     if not existing or not existing[1] or existing[2]:
                         return {
-                            "status": "pending_verification",
-                            "message": "Se este endereço puder receber uma confirmação, enviaremos as instruções por e-mail.",
+                            "status": "account_help",
+                            "message": (
+                                "Se você já possui uma conta, volte ao login ou use "
+                                "“Esqueci minha senha”. Se ainda precisa confirmar seu "
+                                "e-mail, confira sua caixa de entrada e a pasta de spam."
+                            ),
                         }
                     user_id = int(existing[0])
                     cursor.execute(
