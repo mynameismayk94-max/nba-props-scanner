@@ -423,6 +423,24 @@
   .scanner-legend .legend-negative { color: #34d399; font-weight: 600; }
   .scanner-legend .legend-neutral { color: #9ca3af; font-weight: 600; }
 
+  /* Orientações da Pesquisa: legíveis no celular e organizadas em colunas no desktop. */
+  .scanner-intro, .schedule-intro { color: #9ca3af; font-size: 11px; line-height: 1.55; margin-top: 4px; }
+  .scanner-market-guide { margin-top: 10px; padding: 9px 11px; border: 1px solid #263244; border-radius: 9px; background: rgba(3, 7, 18, .42); color: #d1d5db; }
+  .scanner-market-guide > summary { cursor: pointer; color: #a7f3d0; font-size: 11px; font-weight: 700; line-height: 1.4; }
+  .scanner-market-guide > summary:focus-visible { outline: 2px solid #10b981; outline-offset: 3px; border-radius: 3px; }
+  .scanner-market-guide-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; margin-top: 10px; }
+  .scanner-market-guide-item { min-width: 0; padding: 8px 9px; border: 1px solid #1f2937; border-radius: 7px; background: rgba(17, 24, 39, .58); }
+  .scanner-market-guide-item strong { display: block; color: #f3f4f6; font-size: 10px; line-height: 1.35; }
+  .scanner-market-guide-item span { display: block; margin-top: 3px; color: #9ca3af; font-size: 10px; line-height: 1.45; }
+  @media (min-width: 768px) {
+    .scanner-intro, .schedule-intro { font-size: 12px; line-height: 1.6; }
+    .scanner-market-guide { max-width: 100%; padding: 11px 13px; }
+    .scanner-market-guide > summary { font-size: 12px; }
+    .scanner-market-guide-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+    .scanner-market-guide-item { padding: 10px 11px; }
+    .scanner-market-guide-item strong, .scanner-market-guide-item span { font-size: 11px; }
+  }
+
   /* Scanner: Data segue exatamente o mesmo limite horizontal do campo de baixo. */
   .schedule-controls {
     display: block;
@@ -903,7 +921,8 @@
 
     <!-- Agenda de Jogos (Ajustado para caber na caixa perfeitamente) -->
     <div class="glass-panel p-3">
-      <h2 class="text-xs font-bold text-white mb-2 uppercase tracking-wide">📅 Agenda de Jogos</h2>
+      <h2 class="text-xs font-bold text-white mb-1 uppercase tracking-wide">📅 Agenda de Jogos</h2>
+      <p class="schedule-intro mb-2">Selecione uma data para consultar os jogos da NBA disponíveis.</p>
       <div class="schedule-controls">
         <div class="schedule-date-wrap date-field">
           <label for="data" class="block text-[10px] font-medium text-gray-400 mb-1">Data</label>
@@ -917,8 +936,8 @@
     <!-- Scanner de Jogadores -->
     <div class="glass-panel p-3 space-y-2">
       <div>
-        <h2 class="text-xs font-bold text-white uppercase tracking-wide">🔎 Scanner Estatístico</h2>
-        <p class="text-[10px] text-gray-400">Escolha o mercado para executar a triagem.</p>
+        <h2 class="text-xs font-bold text-white uppercase tracking-wide">🔎 Pesquisa de Jogadores</h2>
+        <p class="scanner-intro">Selecione um mercado para consultar jogadores, médias e histórico recente.</p>
         <div id="scanner-subscription-gate" class="hidden mt-2 rounded-lg border border-amber-700/60 bg-amber-950/30 p-3" role="status" aria-live="polite"><div class="text-xs font-bold text-amber-200">Plano não ativo</div><p class="mt-1 text-[11px] leading-relaxed text-gray-300">Para acessar as pesquisas e análises do NBA Props Analytics, conclua a contratação e aguarde a confirmação do pagamento.</p><button id="scanner-subscription-open" type="button" class="subscription-gate-button mt-2 rounded-md bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white">Ver planos e formas de pagamento</button></div>
       </div>
 
@@ -933,6 +952,18 @@
           <button type="button" class="market-button" data-market="fgm" aria-pressed="false" onclick="buscar('fgm')">Cestas Convertidas</button>
         </div>
       </div>
+
+      <details class="scanner-market-guide">
+        <summary>Entenda os mercados</summary>
+        <div class="scanner-market-guide-grid">
+          <div class="scanner-market-guide-item"><strong>Pontos</strong><span>Total de pontos marcados pelo jogador.</span></div>
+          <div class="scanner-market-guide-item"><strong>Assistências</strong><span>Passes que resultam diretamente em cestas.</span></div>
+          <div class="scanner-market-guide-item"><strong>Rebotes</strong><span>Bolas recuperadas após arremessos errados.</span></div>
+          <div class="scanner-market-guide-item"><strong>Tentativas de 3 pontos</strong><span>Arremessos de três pontos tentados, convertidos ou não.</span></div>
+          <div class="scanner-market-guide-item"><strong>Tentativas de 2 pontos</strong><span>Arremessos de dois pontos tentados, convertidos ou não.</span></div>
+          <div class="scanner-market-guide-item"><strong>Cestas convertidas</strong><span>Arremessos de quadra convertidos pelo jogador.</span></div>
+        </div>
+      </details>
 
       <div class="scanner-legends space-y-1.5 mt-2">
         <details class="scanner-legend">
