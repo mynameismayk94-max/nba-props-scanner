@@ -704,9 +704,28 @@
     .audit-kpi-value { font-size: 18px; }
   }
 </style>
+
+<style>
+  /* Tela de inicialização da plataforma: aparece apenas durante a validação inicial da sessão. */
+  #npa-startup-loader { display: none; position: fixed; inset: 0; z-index: 200; min-height: 100vh; min-height: 100dvh; align-items: center; justify-content: center; padding: 24px; background: radial-gradient(circle at 50% 38%, rgba(16,185,129,.13), transparent 38%), #090d16; color: #f3f4f6; text-align: center; }
+  html.auth-initializing #npa-startup-loader, body.auth-initializing #npa-startup-loader { display: flex; }
+  .npa-startup-card { width: 100%; max-width: 340px; padding: 28px 22px; border: 1px solid #263244; border-radius: 18px; background: rgba(17,24,39,.82); box-shadow: 0 24px 70px rgba(0,0,0,.28); }
+  .npa-startup-mark { display: flex; width: 54px; height: 54px; align-items: center; justify-content: center; margin: 0 auto 16px; border: 1px solid rgba(52,211,153,.35); border-radius: 16px; background: rgba(16,185,129,.12); color: #6ee7b7; font-size: 27px; }
+  .npa-startup-spinner { width: 22px; height: 22px; margin: 20px auto 0; border: 2px solid rgba(52,211,153,.2); border-top-color: #34d399; border-radius: 50%; animation: npa-startup-spin .8s linear infinite; }
+  @keyframes npa-startup-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .npa-startup-spinner { animation: none; border-top-color: #34d399; } }
+</style>
 </head>
 
 <body class="min-h-screen flex flex-col justify-between antialiased">
+<div id="npa-startup-loader" role="status" aria-live="polite" aria-label="Carregando informações da plataforma">
+  <div class="npa-startup-card">
+    <div class="npa-startup-mark" aria-hidden="true">🏀</div>
+    <div style="font-size:17px;font-weight:900;color:#fff">NBA Props <span style="color:#34d399;font-weight:500">Analytics</span></div>
+    <p style="margin-top:9px;color:#9ca3af;font-size:12px;line-height:1.6">Carregando informações...</p>
+    <div class="npa-startup-spinner" aria-hidden="true"></div>
+  </div>
+</div>
 <div id="public-landing">
   <header class="public-container" style="padding-top:22px;display:flex;align-items:center;justify-content:space-between;gap:12px">
     <div style="font-weight:900;color:#fff;font-size:16px">🏀 NBA Props <span style="color:#34d399;font-weight:500">Analytics</span></div>
