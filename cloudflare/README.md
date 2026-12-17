@@ -8,7 +8,7 @@ Entregar uma tela de espera estática na borda quando alguém abre a página ini
 
 - Domínio público: `nbapropsanalytics.com.br` e `www.nbapropsanalytics.com.br`.
 - Origem: `https://nba-props-scanner.onrender.com`.
-- O Worker trata a navegação HTML GET da página inicial.
+- O Worker trata todas as navegações HTML GET, incluindo a página inicial e as páginas públicas de conteúdo.
 - Se `/health` responder em até 1,5 segundo, o Worker encaminha a página diretamente; caso contrário, exibe a tela de espera.
 - A tela consulta `/__npa_wake` até a origem responder.
 - APIs, autenticação, cobrança, arquivos estáticos, sitemap e demais páginas continuam sendo encaminhados à aplicação atual.
@@ -52,5 +52,5 @@ O workflow executa os testes automatizados com Node.js antes de instalar o Wrang
 
 - Publicar somente em `workers.dev` não intercepta os domínios públicos.
 - O limite de 1,5 segundo evita atrasar a navegação quando o Render já está acordado; se a origem estiver iniciando, a tela de espera aparece.
-- As páginas SEO fora da página inicial continuam sendo servidas pela origem e não recebem a tela de espera.
+- As páginas SEO também recebem a tela de espera quando o Render está acordando; APIs e arquivos estáticos continuam sendo encaminhados diretamente.
 - Se a origem não responder, a tela continua aguardando; falhas de proxy em outras rotas retornam uma mensagem genérica de indisponibilidade.
