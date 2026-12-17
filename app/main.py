@@ -84,7 +84,7 @@ _CUSTOMER_SESSION_CACHE_TTL = 15
 _customer_session_cache = {}
 _customer_session_cache_lock = threading.Lock()
 _AUTH_PUBLIC_PATHS = {
-    "/", "/robots.txt", "/sitemap.xml", "/pesquisa-nba", "/auditoria", "/contexto-nba", "/como-analisar-estatisticas-jogadores-nba", "/como-analisar-estatisticas-jogadores-nba/", "/health", "/auth/config", "/auth/login", "/auth/me",
+    "/", "/robots.txt", "/sitemap.xml", "/pesquisa-nba", "/auditoria", "/contexto-nba", "/como-analisar-estatisticas-jogadores-nba", "/como-analisar-estatisticas-jogadores-nba/", "/contexto-defensivo-nba", "/contexto-defensivo-nba/", "/health", "/auth/config", "/auth/login", "/auth/me",
     "/auth/logout", "/auth/register", "/auth/verify-email",
     "/auth/password-reset/request", "/auth/password-reset/confirm",
     "/docs", "/redoc", "/openapi.json", "/webhooks/asaas",
@@ -8667,6 +8667,7 @@ PUBLIC_PAGES = {
     "auditoria": PUBLIC_ROOT / "public" / "auditoria.html",
     "contexto": PUBLIC_ROOT / "public" / "contexto-nba.html",
     "guia_estatisticas": PUBLIC_ROOT / "public" / "como-analisar-estatisticas-jogadores-nba.html",
+    "guia_contexto_defensivo": PUBLIC_ROOT / "public" / "contexto-defensivo-nba.html",
 }
 
 
@@ -8697,6 +8698,11 @@ def public_guia_estatisticas_jogadores_nba():
     return FileResponse(PUBLIC_PAGES["guia_estatisticas"], media_type="text/html")
 
 
+@app.get("/contexto-defensivo-nba", include_in_schema=False)
+def public_guia_contexto_defensivo_nba():
+    return FileResponse(PUBLIC_PAGES["guia_contexto_defensivo"], media_type="text/html")
+
+
 @app.get("/robots.txt", include_in_schema=False)
 def robots_txt():
     """Permite rastreamento das páginas públicas e informa o sitemap."""
@@ -8724,6 +8730,7 @@ def sitemap():
         "https://nbapropsanalytics.com.br/auditoria",
         "https://nbapropsanalytics.com.br/contexto-nba",
         "https://nbapropsanalytics.com.br/como-analisar-estatisticas-jogadores-nba",
+        "https://nbapropsanalytics.com.br/contexto-defensivo-nba",
     ]
     entries = "\n".join(f"  <url><loc>{url}</loc></url>" for url in urls)
     xml = f'''<?xml version="1.0" encoding="UTF-8"?>
