@@ -6,13 +6,16 @@ on:
       - "cloudflare/**"
       - ".github/workflows/test-cloudflare-worker.yml"
       - ".github/workflows/deploy-cloudflare-worker.yml"
+      - ".github/workflows/deploy-cloudflare-worker-test.yml"
   push:
     branches:
       - infra/cloudflare-render-front-door
+      - infra/cloudflare-worker-isolated-deploy
     paths:
       - "cloudflare/**"
       - ".github/workflows/test-cloudflare-worker.yml"
       - ".github/workflows/deploy-cloudflare-worker.yml"
+      - ".github/workflows/deploy-cloudflare-worker-test.yml"
 
 permissions:
   contents: read
