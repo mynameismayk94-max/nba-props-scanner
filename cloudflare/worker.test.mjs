@@ -8,7 +8,7 @@ const { default: worker } = await import(moduleUrl);
 
 const originalFetch = globalThis.fetch;
 
-test("serves the app directly when Render health is already OK", async () => {
+test("serves an HTML page directly when Render health is already OK", async () => {
   const calls = [];
   globalThis.fetch = async (input) => {
     const url = input instanceof Request ? input.url : String(input);
@@ -36,7 +36,7 @@ test("serves the app directly when Render health is already OK", async () => {
   }
 });
 
-test("serves the branded waiting screen when Render health is unavailable", async () => {
+test("serves the branded waiting screen for an HTML page when Render health is unavailable", async () => {
   globalThis.fetch = async () => new Response("unavailable", { status: 503 });
 
   try {
@@ -65,13 +65,79 @@ test("wake endpoint reports unavailable origin without caching", async () => {
   }
 });
 
-test("non-entry routes continue to proxy without showing the waiting screen", async () => {
+test("non-HTML routes continue to proxy without showing the waiting screen", async () => {
   globalThis.fetch = async () => new Response("ROBOTS_CONTENT", { status: 200 });
 
   try {
     const response = await worker.fetch(new Request("https://test.example/robots.txt"));
     assert.equal(response.status, 200);
     assert.equal(await response.text(), "ROBOTS_CONTENT");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("serves the branded waiting screen for a public SEO page while Render is asleep", async () => {
+  globalThis.fetch = async () => new Response("unavailable", { status: 503 });
+
+  try {
+    const response = await worker.fetch(new Request("https://test.example/auditoria-estatisticas-nba/", {
+      headers: { Accept: "text/html" },
+    }));
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(html, /NBA Props/);
+    assert.match(html, /Estamos preparando sua experiência/);
+    assert.doesNotMatch(html, /RENDER|APP_HOME/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("proxies a public SEO page directly and sets the ready cookie when Render is awake", async () => {
+  const calls = [];
+  globalThis.fetch = async (input) => {
+    const url = input instanceof Request ? input.url : String(input);
+    calls.push(url);
+    if (url.endsWith("/health")) {
+      return new Response(JSON.stringify({ status: "ok" }), { status: 200 });
+    }
+    return new Response("<html>SEO_PAGE</html>", {
+      status: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+  };
+
+  try {
+    const response = await worker.fetch(new Request("https://test.example/auditoria-estatisticas-nba/", {
+      headers: { Accept: "text/html" },
+    }));
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /SEO_PAGE/);
+    assert.match(response.headers.get("set-cookie") || "", /npa_origin_ready=1/);
+    assert.ok(calls.some((url) => url.endsWith("/health")));
+    assert.ok(calls.some((url) => url.endsWith("/auditoria-estatisticas-nba/")));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("returns the branded waiting screen if an HTML page proxy fails", async () => {
+  globalThis.fetch = async (input) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.endsWith("/health")) {
+      return new Response(JSON.stringify({ status: "ok" }), { status: 200 });
+    }
+    throw new Error("origin connection failed");
+  };
+
+  try {
+    const response = await worker.fetch(new Request("https://test.example/contexto-defensivo-nba/", {
+      headers: { Accept: "text/html" },
+    }));
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /Estamos preparando sua experiência/);
   } finally {
     globalThis.fetch = originalFetch;
   }

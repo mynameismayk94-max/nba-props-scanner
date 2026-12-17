@@ -177,14 +177,14 @@ export default {
       }
     }
 
-    // Only the application entry point gets the independent loading screen.
-    // Public SEO pages and every API/static request continue to the existing app.
-    const isAppEntry = url.pathname === "/" && request.method === "GET"
+    // Protect every browser HTML navigation, including public SEO pages.
+    // API calls and static assets keep their existing proxy behavior.
+    const isHtmlNavigation = request.method === "GET"
       && (request.headers.get("Accept") || "").includes("text/html");
 
-    // If Render is already awake, pass the first page request through directly.
-    // Only show the branded waiting screen when the health probe is slow or unavailable.
-    if (isAppEntry && !hasReadyCookie(request)) {
+    // If Render is already awake, pass the page request through directly.
+    // Otherwise show the branded waiting screen until /health responds.
+    if (isHtmlNavigation && !hasReadyCookie(request)) {
       const ready = await isOriginReady();
       if (!ready) return loadingPage();
       try {
@@ -197,8 +197,8 @@ export default {
     try {
       return await proxyToRender(request);
     } catch (_) {
-      // Do not expose Render/edge diagnostics to visitors.
-      if (isAppEntry) return loadingPage();
+      // Do not expose Render/edge diagnostics on any browser page navigation.
+      if (isHtmlNavigation) return loadingPage();
       return new Response("Serviço temporariamente indisponível.", {
         status: 503,
         headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
