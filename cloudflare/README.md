@@ -2,63 +2,55 @@
 
 ## Objetivo
 
-Entregar uma tela de espera estática na borda quando o usuário abre a aplicação em `/`, sem aguardar o Render acordar. O Worker consulta `/health` na origem e, quando estiver pronta, libera a navegação para o mesmo backend.
+Entregar uma tela de espera estática na borda quando alguém abre a página inicial enquanto o Render está acordando. Quando a origem responder em `/health`, o navegador recarrega e abre a aplicação normal.
 
 ## Arquitetura
 
-- Domínio público: `nbapropsanalytics.com.br`
-- Origem atual: `https://nba-props-scanner.onrender.com`
-- Apenas a navegação HTML GET de `/` recebe tratamento especial.
-- Na primeira visita sem cookie temporário, o Worker testa `/health` por até 1,5 segundo: se o Render já estiver pronto, entrega a página diretamente; se estiver lento/indisponível, mostra a tela de espera.
-- `/__npa_wake` é atendido pelo Worker e consulta `/health` na origem.
-- APIs, arquivos estáticos, autenticação, cobrança, sitemap e páginas públicas continuam sendo encaminhados à aplicação atual.
-- O cookie temporário `npa_origin_ready` dura 10 segundos; o cookie de sessão `nba_session` continua sendo gerenciado pelo FastAPI.
-- O Worker não altera autenticação, banco de dados, trial, pagamentos ou dados de clientes.
+- Domínio público: `nbapropsanalytics.com.br` e `www.nbapropsanalytics.com.br`.
+- Origem: `https://nba-props-scanner.onrender.com`.
+- O Worker trata a navegação HTML GET da página inicial.
+- Se `/health` responder em até 1,5 segundo, o Worker encaminha a página diretamente; caso contrário, exibe a tela de espera.
+- A tela consulta `/__npa_wake` até a origem responder.
+- APIs, autenticação, cobrança, arquivos estáticos, sitemap e demais páginas continuam sendo encaminhados à aplicação atual.
+- O cookie temporário `npa_origin_ready` dura 10 segundos. O cookie de sessão `nba_session` continua sob controle do FastAPI.
+- O Worker não altera autenticação, banco de dados, pagamentos ou dados de clientes.
 
-## Validação isolada (antes de atualizar o Worker de produção)
+## Configuração de rotas
 
-O Worker atualmente associado às rotas do domínio não deve ser atualizado durante o teste, porque uma nova publicação nele também altera o comportamento de produção.
+O arquivo `wrangler.toml` declara explicitamente as duas rotas de produção:
 
-Para validar sem tocar no domínio:
-1. Criar um segundo Worker com o nome `nba-props-analytics-edge-test`.
-2. Publicar nele o conteúdo de `worker.js`.
-3. Não adicionar nenhuma rota de domínio a esse Worker de teste.
-4. Testar somente o endereço `workers.dev` desse Worker isolado.
-5. Manter o Worker original `nba-props-analytics-edge` e suas rotas exatamente como estão.
-
-O arquivo `wrangler.test.toml` contém essa identidade isolada para um deploy via Wrangler, sem rotas. A validação pelo painel pode usar o mesmo nome e o mesmo código. A suíte automatizada cobre o caminho de origem pronta, origem indisponível, endpoint de despertar e encaminhamento de rotas públicas.
-
-## Etapa 1 — publicar sem tocar no domínio
-
-O arquivo `wrangler.toml` mantém `workers_dev = true` e NÃO declara rotas de domínio. Isso é intencional: o primeiro deploy deve ficar restrito ao endereço `workers.dev`.
-
-1. No Cloudflare, abra **Workers & Pages** e crie um Worker chamado `nba-props-analytics-edge`.
-2. Use o conteúdo de `worker.js` como código do Worker e publique.
-3. Abra o endereço `workers.dev` gerado.
-4. Confirme que aparece a tela NBA Props Analytics e que o texto muda para abertura da plataforma quando o endpoint `/__npa_wake` recebe resposta saudável da origem.
-5. Teste somente navegação pública GET nessa etapa. **Não teste cadastro, redefinição de senha, login, checkout, pagamentos ou qualquer ação que grave dados**, pois o Worker encaminha essas chamadas à produção do Render.
-
-## Etapa 2 — validação antes da rota de produção
-
-Antes de vincular o Worker ao domínio, confirmar:
-- a zona `nbapropsanalytics.com.br` está Active;
-- os registros DNS de e-mail (MX, TXT, SPF, DKIM, DMARC, MailMoose, Brevo e Asaas) continuam DNS only e corretos;
-- os registros web do domínio raiz e www estão proxied;
-- o site e o fluxo de e-mail continuam funcionando;
-- o Worker em `workers.dev` passou nos testes públicos.
-
-## Etapa 3 — ativar as rotas do domínio
-
-Somente depois da validação acima, adicionar no painel do Worker as duas rotas:
 - `nbapropsanalytics.com.br/*`
 - `www.nbapropsanalytics.com.br/*`
 
-Depois da ativação, testar imediatamente o domínio principal, login com uma conta existente, Pesquisa, Auditoria, Contexto NBA, recuperação de senha e navegação de retorno dos e-mails. Não iniciar pagamentos reais nem criar novas contas de teste sem autorização.
+O arquivo é a fonte de verdade da configuração de deploy. **Atenção:** executar o workflow de publicação aplica o código do Worker e essas rotas à zona Cloudflare. O Wrangler pode criar, atualizar ou remover associações de rotas para corresponder ao arquivo; alterações feitas somente pelo painel podem ser sobrescritas no próximo deploy.
+
+## Publicação automatizada pelo GitHub Actions
+
+O workflow `.github/workflows/deploy-cloudflare-worker.yml` usa `workflow_dispatch`: ele só começa quando alguém o executa manualmente em Actions. Merge do PR, push ou deploy do Render não iniciam essa publicação.
+
+Antes de executar:
+1. Revisar e aprovar as alterações deste PR.
+2. Criar um API Token da Cloudflare com acesso de edição ao Worker existente e permissão `Workers Routes Write` limitada à zona `nbapropsanalytics.com.br`.
+3. Como as rotas usam `zone_name`, o Wrangler também exige escopo de conta para localizar a zona. A documentação oficial explica essa exigência. Se for adotado `zone_id` no lugar, esse requisito de localização por nome deixa de se aplicar.
+4. No GitHub, abrir **Settings → Secrets and variables → Actions → New repository secret** e cadastrar:
+   - `CLOUDFLARE_API_TOKEN`
+   - `CLOUDFLARE_ACCOUNT_ID`
+5. Nunca colocar o token no código, em comentários, issues ou nesta documentação. Não enviar o token pelo chat.
+6. Somente após autorização explícita do responsável, abrir **Actions → Deploy Cloudflare Worker → Run workflow**.
+
+O workflow executa os testes automatizados com Node.js antes de instalar o Wrangler e publicar. Se os testes falharem ou os secrets estiverem ausentes, o deploy é interrompido.
+
+## Validação e segurança
+
+- A suíte local de Worker cobre origem pronta, origem indisponível, endpoint de despertar e encaminhamento de rotas não tratadas.
+- Os testes automatizados não comprovam que as rotas estão corretamente associadas na zona Cloudflare nem substituem a validação real dos dois hostnames.
+- Após uma publicação autorizada, validar primeiro a página pública nos dois endereços e depois os fluxos críticos com uma conta existente.
+- Não executar testes de cadastro, redefinição de senha, checkout ou pagamentos reais sem autorização.
+- Até a autorização explícita, o workflow permanece manual e não deve ser executado.
 
 ## Limitações conhecidas
 
-- Publicar apenas em `workers.dev` não intercepta o domínio principal.
-- Na primeira visita sem cookie, o teste de saúde tem limite de 1,5 segundo para não segurar a navegação; se exceder esse tempo, a tela estática aparece e o navegador continua consultando `/__npa_wake`.
-- A tela de espera não deve aparecer quando `/health` responde dentro desse limite. Se a inicialização do Render levar mais de 1,5 segundo, ela aparece enquanto o serviço acorda.
-- As páginas SEO fora de `/` continuam sendo servidas pela origem; não recebem a tela de espera.
-- Se a origem não responder, a tela continua aguardando; erros de proxy em outras rotas retornam uma mensagem genérica de indisponibilidade.
+- Publicar somente em `workers.dev` não intercepta os domínios públicos.
+- O limite de 1,5 segundo evita atrasar a navegação quando o Render já está acordado; se a origem estiver iniciando, a tela de espera aparece.
+- As páginas SEO fora da página inicial continuam sendo servidas pela origem e não recebem a tela de espera.
+- Se a origem não responder, a tela continua aguardando; falhas de proxy em outras rotas retornam uma mensagem genérica de indisponibilidade.
