@@ -84,7 +84,7 @@ _CUSTOMER_SESSION_CACHE_TTL = 15
 _customer_session_cache = {}
 _customer_session_cache_lock = threading.Lock()
 _AUTH_PUBLIC_PATHS = {
-    "/", "/robots.txt", "/sitemap.xml", "/pesquisa-nba", "/auditoria", "/contexto-nba", "/como-analisar-estatisticas-jogadores-nba", "/health", "/auth/config", "/auth/login", "/auth/me",
+    "/", "/robots.txt", "/sitemap.xml", "/pesquisa-nba", "/auditoria", "/contexto-nba", "/como-analisar-estatisticas-jogadores-nba", "/como-analisar-estatisticas-jogadores-nba/", "/health", "/auth/config", "/auth/login", "/auth/me",
     "/auth/logout", "/auth/register", "/auth/verify-email",
     "/auth/password-reset/request", "/auth/password-reset/confirm",
     "/docs", "/redoc", "/openapi.json", "/webhooks/asaas",
