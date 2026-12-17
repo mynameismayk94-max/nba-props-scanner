@@ -1,0 +1,14 @@
+name = "nba-props-analytics-edge"
+main = "worker.js"
+compatibility_date = "2026-12-16"
+workers_dev = true
+
+# Source of truth for the two production hostname routes.
+# Deployment is manual until the owner explicitly validates and authorizes it.
+[[routes]]
+pattern = "nbapropsanalytics.com.br/*"
+zone_name = "nbapropsanalytics.com.br"
+
+[[routes]]
+pattern = "www.nbapropsanalytics.com.br/*"
+zone_name = "nbapropsanalytics.com.br"

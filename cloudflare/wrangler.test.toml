@@ -1,0 +1,6 @@
+name = "nba-props-analytics-edge-test"
+main = "worker.js"
+compatibility_date = "2026-12-16"
+workers_dev = true
+
+# Worker isolado para validação. NÃO adicionar routes.
