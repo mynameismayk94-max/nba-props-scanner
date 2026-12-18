@@ -128,6 +128,21 @@ async function wakeOrigin() {
   });
 }
 
+// Cloudflare Cron Trigger calls this periodically so the Render Free instance
+// receives traffic before its 15-minute inactivity window expires.
+async function keepRenderAwake() {
+  try {
+    const response = await fetch(ORIGIN + "/health", {
+      method: "GET",
+      headers: { "Accept": "application/json", "Cache-Control": "no-cache" },
+      redirect: "manual",
+    });
+    return await isHealthyApplicationResponse(response);
+  } catch (_) {
+    return false;
+  }
+}
+
 async function isOriginReady(timeoutMs = 1500) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -175,6 +190,16 @@ async function proxyToRender(request, markOriginReady = false) {
 }
 
 export default {
+  async scheduled(_controller, _env, ctx) {
+    ctx.waitUntil(keepRenderAwake().then((healthy) => {
+      if (healthy) {
+        console.log("Render keep-alive successful.");
+      } else {
+        console.warn("Render keep-alive did not receive a healthy response.");
+      }
+    }));
+  },
+
   async fetch(request) {
     const url = new URL(request.url);
 
