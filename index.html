@@ -3104,6 +3104,23 @@ if (contextRankingWrap) {
   };
   if (!gate) return;
   let resetToken = '';
+  const trackGA4Event = (eventName, params = {}) => {
+    if (typeof window.gtag === 'function') window.gtag('event', eventName, params);
+  };
+  const trackTrialStartOnce = () => {
+    const email = (document.getElementById('customer-account-email')?.textContent || '').trim().toLowerCase();
+    if (!email) return;
+    let hash = 2166136261;
+    for (let i = 0; i < email.length; i++) hash = Math.imul(hash ^ email.charCodeAt(i), 16777619);
+    const key = 'npa_ga4_trial_started_' + (hash >>> 0).toString(16);
+    try {
+      if (localStorage.getItem(key) === '1') return;
+      trackGA4Event('start_trial', {method: '7_day_free_trial'});
+      localStorage.setItem(key, '1');
+    } catch (error) {
+      trackGA4Event('start_trial', {method: '7_day_free_trial'});
+    }
+  };
   const status = document.getElementById('customer-auth-status');
   document.querySelectorAll('[data-password-toggle]').forEach(button => {
     button.addEventListener('click', () => {
@@ -3219,6 +3236,7 @@ if (contextRankingWrap) {
     const data = Object.fromEntries(new FormData(form));
     const result = await request('/auth/register', data);
     if (result.status === 'pending_verification') {
+      trackGA4Event('sign_up', {method: 'email'});
       form.dataset.confirmationSent = 'true';
     }
     message(result.message || 'Confira sua caixa de entrada.');
@@ -3529,6 +3547,7 @@ if (contextRankingWrap) {
       billingCustomerRegistered = Boolean(result.registered);
       billingAccessActive = Boolean(result.access_active);
       billingTrialActive = Boolean(result.trial_active);
+      if (billingTrialActive) trackTrialStartOnce();
       billingTrialExpired = Boolean(result.trial_expired);
       billingTrialDaysRemaining = Number(result.trial_days_remaining || 0);
       billingAccessEnforced = Boolean(result.billing_access_enforced);
