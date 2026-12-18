@@ -170,3 +170,43 @@ test("returns the branded waiting screen if an HTML page proxy fails", async () 
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("scheduled keep-alive requests Render health", async () => {
+  const calls = [];
+  let scheduledTask;
+  globalThis.fetch = async (input) => {
+    const url = input instanceof Request ? input.url : String(input);
+    calls.push(url);
+    return new Response(JSON.stringify({ status: "ok", service: "NBA Props Scanner" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  try {
+    worker.scheduled({}, {}, {
+      waitUntil(promise) { scheduledTask = promise; },
+    });
+    await scheduledTask;
+    assert.deepEqual(calls, ["https://nba-props-scanner.onrender.com/health"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("scheduled keep-alive safely handles an unavailable Render origin", async () => {
+  let scheduledTask;
+  globalThis.fetch = async () => {
+    throw new Error("origin unavailable");
+  };
+
+  try {
+    worker.scheduled({}, {}, {
+      waitUntil(promise) { scheduledTask = promise; },
+    });
+    await assert.doesNotReject(scheduledTask);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

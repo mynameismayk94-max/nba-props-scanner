@@ -12,3 +12,7 @@ zone_name = "nbapropsanalytics.com.br"
 [[routes]]
 pattern = "www.nbapropsanalytics.com.br/*"
 zone_name = "nbapropsanalytics.com.br"
+
+# Keep the Render Free instance active with a health check every 14 minutes.
+[triggers]
+crons = ["*/14 * * * *"]
