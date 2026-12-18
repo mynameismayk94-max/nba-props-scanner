@@ -14,7 +14,7 @@ test("serves an HTML page directly when Render health is already OK", async () =
     const url = input instanceof Request ? input.url : String(input);
     calls.push(url);
     if (url.endsWith("/health")) {
-      return new Response(JSON.stringify({ status: "ok", service: "NBA Props Scanner" }), { status: 200 });
+      return new Response(JSON.stringify({ status: "ok", service: "NBA Props Scanner" }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     return new Response("<html>APP_HOME</html>", {
       status: 200,
@@ -129,7 +129,7 @@ test("proxies a public SEO page directly and sets the ready cookie when Render i
     const url = input instanceof Request ? input.url : String(input);
     calls.push(url);
     if (url.endsWith("/health")) {
-      return new Response(JSON.stringify({ status: "ok", service: "NBA Props Scanner" }), { status: 200 });
+      return new Response(JSON.stringify({ status: "ok", service: "NBA Props Scanner" }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     return new Response("<html>SEO_PAGE</html>", {
       status: 200,
@@ -155,7 +155,7 @@ test("returns the branded waiting screen if an HTML page proxy fails", async () 
   globalThis.fetch = async (input) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url.endsWith("/health")) {
-      return new Response(JSON.stringify({ status: "ok", service: "NBA Props Scanner" }), { status: 200 });
+      return new Response(JSON.stringify({ status: "ok", service: "NBA Props Scanner" }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     throw new Error("origin connection failed");
   };
