@@ -14,7 +14,7 @@ test("serves an HTML page directly when Render health is already OK", async () =
     const url = input instanceof Request ? input.url : String(input);
     calls.push(url);
     if (url.endsWith("/health")) {
-      return new Response(JSON.stringify({ status: "ok" }), { status: 200 });
+      return new Response(JSON.stringify({ status: "ok", service: "NBA Props Scanner" }), { status: 200 });
     }
     return new Response("<html>APP_HOME</html>", {
       status: 200,
@@ -34,6 +34,34 @@ test("serves an HTML page directly when Render health is already OK", async () =
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("does not treat an HTTP 200 Render startup page as a healthy application", async () => {
+  globalThis.fetch = async () => new Response("<html>Render is starting</html>", {
+    status: 200,
+    headers: { "Content-Type": "text/html; charset=utf-8" },
+  });
+  try {
+    const response = await worker.fetch(new Request("https://test.example/auditoria-estatisticas-nba/", {
+      headers: { Accept: "text/html" },
+    }));
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(html, /Estamos preparando sua experiência/);
+    assert.doesNotMatch(html, /Render is starting/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("does not treat unrelated JSON with HTTP 200 as a healthy application", async () => {
+  globalThis.fetch = async () => new Response(JSON.stringify({ status: "ok", service: "Render" }), {
+    status: 200, headers: { "Content-Type": "application/json" },
+  });
+  try {
+    const response = await worker.fetch(new Request("https://test.example/", {
+      headers: { Accept: "text/html" },
+    }));
+    assert.match(await response.text(), /Estamos preparando sua experiência/);
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test("serves the branded waiting screen for an HTML page when Render health is unavailable", async () => {
@@ -101,7 +129,7 @@ test("proxies a public SEO page directly and sets the ready cookie when Render i
     const url = input instanceof Request ? input.url : String(input);
     calls.push(url);
     if (url.endsWith("/health")) {
-      return new Response(JSON.stringify({ status: "ok" }), { status: 200 });
+      return new Response(JSON.stringify({ status: "ok", service: "NBA Props Scanner" }), { status: 200 });
     }
     return new Response("<html>SEO_PAGE</html>", {
       status: 200,
@@ -127,7 +155,7 @@ test("returns the branded waiting screen if an HTML page proxy fails", async () 
   globalThis.fetch = async (input) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url.endsWith("/health")) {
-      return new Response(JSON.stringify({ status: "ok" }), { status: 200 });
+      return new Response(JSON.stringify({ status: "ok", service: "NBA Props Scanner" }), { status: 200 });
     }
     throw new Error("origin connection failed");
   };
