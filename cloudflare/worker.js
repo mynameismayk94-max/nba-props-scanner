@@ -94,13 +94,25 @@ function loadingPage() {
   });
 }
 
+async function isHealthyApplicationResponse(response) {
+  if (!response.ok) return false;
+  try {
+    const contentType = response.headers.get("content-type") || "";
+    if (!contentType.toLowerCase().includes("application/json")) return false;
+    const payload = await response.clone().json();
+    return payload.status === "ok" && payload.service === "NBA Props Scanner";
+  } catch (_) {
+    return false;
+  }
+}
+
 async function wakeOrigin() {
   const response = await fetch(ORIGIN + "/health", {
     method: "GET",
     headers: { "Accept": "application/json", "Cache-Control": "no-cache" },
     redirect: "manual",
   });
-  if (!response.ok) {
+  if (!(await isHealthyApplicationResponse(response))) {
     return new Response(null, {
       status: 503,
       headers: { "Cache-Control": "no-store", "Retry-After": "3" },
@@ -126,7 +138,7 @@ async function isOriginReady(timeoutMs = 1500) {
       redirect: "manual",
       signal: controller.signal,
     });
-    return response.ok;
+    return await isHealthyApplicationResponse(response);
   } catch (_) {
     return false;
   } finally {
