@@ -999,6 +999,7 @@
       <div>
         <h2 class="text-xs font-bold text-white uppercase tracking-wide">Análise individual de jogadores</h2>
         <p class="scanner-intro">Investigue o histórico de um jogador, sem depender do Top 10 da Pesquisa. Informe a linha que encontrou na casa para comparar com os jogos anteriores.</p>
+        <div id="individual-subscription-gate" class="hidden mt-2 rounded-lg border border-amber-700/60 bg-amber-950/30 p-3" role="status" aria-live="polite"><div class="text-xs font-bold text-amber-200">Plano não ativo</div><p class="mt-1 text-[11px] leading-relaxed text-gray-300">Para acessar as pesquisas e análises do NBA Props Analytics, conclua a contratação e aguarde a confirmação do pagamento.</p><button type="button" data-subscription-open class="subscription-gate-button mt-2 rounded-md bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white">Ver planos e formas de pagamento</button></div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
         <div>
@@ -1477,10 +1478,10 @@ function billingAccessBlocked() {
 
 function showModuleSubscriptionGates() {
   const blocked = billingAccessBlocked();
-  ['tab-history', 'tab-context'].forEach((sectionId, index) => {
+  ['tab-history', 'tab-context', 'tab-player-analysis'].forEach((sectionId, index) => {
     const section = document.getElementById(sectionId);
     if (!section) return;
-    const gate = document.getElementById(index === 0 ? 'audit-subscription-gate' : 'context-subscription-gate');
+    const gate = document.getElementById(index === 0 ? 'audit-subscription-gate' : (index === 1 ? 'context-subscription-gate' : 'individual-subscription-gate'));
     if (gate) gate.classList.toggle('hidden', !blocked);
     section.querySelectorAll('button, input, select, textarea').forEach(control => {
       if (control.hasAttribute('data-subscription-open')) return;
