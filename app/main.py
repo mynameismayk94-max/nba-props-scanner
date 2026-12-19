@@ -5878,6 +5878,84 @@ def get_individual_player_analysis(
         raise HTTPException(status_code=400, detail="Identificador de jogador inválido.")
 
     year = season_year(date.today())
+
+    # Reaproveita a mesma fonte e o mesmo parser de disponibilidade do Scanner.
+    selected_player_name = (player_name or "").strip()
+    availability_report_status = "ok"
+    injury_index = {}
+    try:
+        injury_payload = request_json(
+            "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries"
+        )
+        injury_index = parse_espn_injuries(injury_payload)
+        if not injury_index:
+            availability_report_status = "empty"
+    except Exception as error:
+        availability_report_status = "unavailable"
+        logger.warning(
+            "Falha ao consultar disponibilidade na análise individual: player_id=%s error=%s",
+            player_id, error
+        )
+
+    if availability_report_status != "ok":
+        availability = {
+            "availability": "unknown",
+            "status_raw": None,
+            "label": (
+                "Relatório sem registros"
+                if availability_report_status == "empty"
+                else "Disponibilidade não confirmada"
+            ),
+            "detail": (
+                "A ESPN retornou um relatório sem atletas listados."
+                if availability_report_status == "empty"
+                else "Não foi possível consultar o relatório de lesões da ESPN."
+            ),
+            "report_status": availability_report_status,
+            "source": "ESPN injury report",
+        }
+    else:
+        matched = select_eligible_players(
+            [{
+                "player_id": str(player_id),
+                "player": selected_player_name or "Jogador",
+                "team": "",
+            }],
+            injury_index,
+            limit=1,
+        )[0]
+        availability = matched[0].get("availability") if matched else None
+        availability = availability or {
+            "availability": "unknown",
+            "status_raw": None,
+        }
+        availability_key = availability.get("availability")
+        availability_labels = {
+            "confirmed_out": "Fora",
+            "uncertain": "Status incerto",
+            "reported_active": "Status reportado",
+            "no_injury_report": "Sem restrição reportada",
+            "unknown": "Disponibilidade não confirmada",
+        }
+        raw_status = availability.get("status_raw")
+        if isinstance(raw_status, dict):
+            raw_status = (
+                raw_status.get("name")
+                or raw_status.get("description")
+                or raw_status.get("type")
+            )
+        availability = {
+            **availability,
+            "label": availability_labels.get(
+                availability_key, "Disponibilidade não confirmada"
+            ),
+            "detail": availability.get("detail"),
+            "report_status": availability_report_status,
+            "source": "ESPN injury report",
+        }
+        if raw_status:
+            availability["status_raw"] = raw_status
+
     try:
         games = list(get_athlete_logs(str(player_id), year))
     except Exception as error:
@@ -5959,6 +6037,7 @@ def get_individual_player_analysis(
         "season_year": year,
         "starter_status": "unavailable",
         "starter_note": "A fonte de game log utilizada nesta consulta não confirma titularidade partida a partida.",
+        "availability": availability,
         "windows": windows,
         "games": recent_games,
         "games_available": len(appearances),
