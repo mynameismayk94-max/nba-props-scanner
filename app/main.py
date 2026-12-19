@@ -5869,7 +5869,8 @@ def search_players_for_individual_analysis(
 def get_individual_player_analysis(
     player_id: str,
     market: str = Query(default="threes"),
-    line: Optional[float] = Query(default=None, ge=0, le=100)
+    line: Optional[float] = Query(default=None, ge=0, le=100),
+    player_name: Optional[str] = Query(default=None, max_length=100)
 ):
     """Retorna histórico da temporada atual e recortes L5/L10/L15."""
     if market not in ACTIVE_MARKETS:
@@ -5951,7 +5952,7 @@ def get_individual_player_analysis(
     return {
         "status": "ok",
         "player_id": str(player_id),
-        "player": appearances[0].get("player") or "",
+        "player": (player_name or "").strip() or appearances[0].get("player") or "Jogador",
         "team": appearances[0].get("team"),
         "market": market,
         "market_label": market_label,
