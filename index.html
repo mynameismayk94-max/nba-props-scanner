@@ -1661,7 +1661,12 @@ async function consultarAnaliseIndividual() {
       rows.map(game => '<tr class="border-b border-gray-900"><td class="py-2 pr-2 text-gray-300">' + escapeHtml(game.date || '—') + '</td><td class="py-2 pr-2 text-gray-300">' + escapeHtml(game.opponent || '—') + '</td><td class="py-2 pr-2 text-gray-300">' + numero(game.minutes,1) + '</td><td class="py-2 font-bold ' + (line !== null && game.value != null && Number(game.value) > line ? 'text-emerald-300' : 'text-white') + '">' + numero(game.value,1) + '</td></tr>').join('') +
       '</tbody></table>';
     status.textContent = result.games_available + ' partidas com participação encontradas na temporada ' + result.season_year + '.';
-    document.getElementById('individual-starter-note').textContent = result.starter_note || 'Titularidade não confirmada pela fonte disponível.';
+    const availability = result.availability || {};
+    const availabilityText = 'Disponibilidade: ' + (availability.label || 'Não confirmada') +
+      (availability.status_raw ? ' (' + availability.status_raw + ')' : '') +
+      (availability.detail ? ' · ' + availability.detail : '');
+    document.getElementById('individual-starter-note').textContent =
+      availabilityText + '. Titularidade: não confirmada pela fonte disponível.';
   } catch (error) {
     status.textContent = 'Não foi possível consultar o histórico: ' + error.message;
   }
