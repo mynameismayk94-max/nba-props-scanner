@@ -5785,6 +5785,187 @@ def collect_candidates(
     }
 
 
+
+
+# ============================================================
+# ANÁLISE INDIVIDUAL DE JOGADORES
+# ============================================================
+
+_ANALYSIS_ROSTER_TEAMS = (
+    "atl", "bkn", "bos", "cha", "chi", "cle", "dal", "den",
+    "det", "gs", "hou", "ind", "lac", "lal", "mem", "mia",
+    "mil", "min", "no", "ny", "okc", "orl", "phi", "phx",
+    "por", "sa", "sac", "tor", "utah", "wsh"
+)
+
+_ANALYSIS_MARKET_KEYS = {
+    "points": "points",
+    "assists": "assists",
+    "rebounds": "rebounds",
+    "threes": "three_pa",
+    "two_pa": "two_pa",
+    "fgm": "fgm",
+}
+
+
+@app.get("/player-analysis/search")
+def search_players_for_individual_analysis(
+    q: str = Query(min_length=2, max_length=60)
+):
+    """Busca jogadores nos elencos ESPN da temporada atual; os elencos são cacheados."""
+    query = " ".join(q.strip().casefold().split())
+    if len(query) < 2:
+        raise HTTPException(status_code=400, detail="Digite ao menos duas letras.")
+
+    players_by_id = {}
+
+    def load_roster(team_slug):
+        return team_slug, get_team_roster(team_slug)
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        futures = [
+            executor.submit(load_roster, team_slug)
+            for team_slug in _ANALYSIS_ROSTER_TEAMS
+        ]
+        for future in as_completed(futures):
+            try:
+                team_slug, roster = future.result()
+                for player in roster:
+                    player_id = str(player.get("id") or "").strip()
+                    name = str(player.get("player") or "").strip()
+                    if not player_id or not name:
+                        continue
+                    if query in name.casefold():
+                        existing = players_by_id.get(player_id)
+                        if existing is None:
+                            players_by_id[player_id] = {
+                                "id": player_id,
+                                "player": name,
+                                "position": player.get("position"),
+                                "team": team_slug.upper(),
+                            }
+            except Exception as error:
+                logger.warning(
+                    "Falha ao consultar elenco %s na busca individual: %s",
+                    getattr(future, "team_slug", "unknown"),
+                    error
+                )
+
+    results = sorted(
+        players_by_id.values(),
+        key=lambda item: item["player"].casefold()
+    )[:20]
+
+    return {
+        "status": "ok",
+        "query": q,
+        "count": len(results),
+        "players": results,
+        "source": "ESPN current-season team rosters"
+    }
+
+
+@app.get("/player-analysis/{player_id}")
+def get_individual_player_analysis(
+    player_id: str,
+    market: str = Query(default="threes"),
+    line: Optional[float] = Query(default=None, ge=0, le=100)
+):
+    """Retorna histórico da temporada atual e recortes L5/L10/L15."""
+    if market not in ACTIVE_MARKETS:
+        raise HTTPException(status_code=400, detail="Mercado inválido.")
+    if not re.fullmatch(r"[0-9]{1,12}", str(player_id or "")):
+        raise HTTPException(status_code=400, detail="Identificador de jogador inválido.")
+
+    year = season_year(date.today())
+    try:
+        games = list(get_athlete_logs(str(player_id), year))
+    except Exception as error:
+        logger.warning("Falha no histórico individual de %s: %s", player_id, error)
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível consultar o histórico deste jogador agora."
+        )
+
+    # Game logs sem minutos positivos não entram nas médias de participação.
+    appearances = [
+        game for game in games
+        if game.get("minutes") is not None and float(game["minutes"]) > 0
+    ]
+    if not appearances:
+        raise HTTPException(
+            status_code=404,
+            detail="Não encontramos partidas com participação registrada para este jogador na temporada atual."
+        )
+
+    stat_key = _ANALYSIS_MARKET_KEYS[market]
+    market_label = MARKETS[market]["label"]
+
+    def summarize(sample):
+        values = [
+            float(game[stat_key])
+            for game in sample
+            if game.get(stat_key) is not None
+        ]
+        minutes = [
+            float(game["minutes"])
+            for game in sample
+            if game.get("minutes") is not None
+        ]
+        ordered_values = sorted(values)
+        middle = len(ordered_values) // 2
+        median = (
+            ordered_values[middle]
+            if len(ordered_values) % 2
+            else (ordered_values[middle - 1] + ordered_values[middle]) / 2
+        ) if ordered_values else None
+        above = (
+            sum(1 for value in values if value > line)
+            if line is not None else None
+        )
+        return {
+            "games": len(sample),
+            "stat_games": len(values),
+            "average": round(sum(values) / len(values), 2) if values else None,
+            "median": round(median, 2) if median is not None else None,
+            "minutes_average": round(sum(minutes) / len(minutes), 1) if minutes else None,
+            "above_line": above,
+            "above_line_pct": round(above / len(values) * 100, 1) if above is not None and values else None,
+        }
+
+    windows = {}
+    for label, size in (("L5", 5), ("L10", 10), ("L15", 15), ("season", len(appearances))):
+        windows[label] = summarize(appearances[:size])
+
+    recent_games = []
+    for game in appearances[:15]:
+        recent_games.append({
+            "date": game.get("date"),
+            "team": game.get("team"),
+            "opponent": game.get("opponent"),
+            "minutes": game.get("minutes"),
+            "value": game.get(stat_key),
+            "home_away": game.get("home_away"),
+        })
+
+    return {
+        "status": "ok",
+        "player_id": str(player_id),
+        "player": appearances[0].get("player") or "",
+        "team": appearances[0].get("team"),
+        "market": market,
+        "market_label": market_label,
+        "line": line,
+        "season_year": year,
+        "starter_status": "unavailable",
+        "starter_note": "A fonte de game log utilizada nesta consulta não confirma titularidade partida a partida.",
+        "windows": windows,
+        "games": recent_games,
+        "games_available": len(appearances),
+        "source": "ESPN athlete game log",
+    }
+
+
 @app.get("/health")
 def health():
     return {
