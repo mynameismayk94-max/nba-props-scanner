@@ -5950,6 +5950,22 @@ def get_individual_player_analysis(
         }
         if raw_status:
             availability["status_raw"] = raw_status
+            raw_status_key = str(raw_status).strip().casefold()
+            raw_status_labels = {
+                "out": "Fora",
+                "inactive": "Fora",
+                "suspended": "Fora",
+                "doubtful": "Pouco provável",
+                "questionable": "Dúvida",
+                "gtd": "Dúvida",
+                "game time decision": "Dúvida",
+                "day to day": "Dúvida",
+                "probable": "Provável",
+                "available": "Disponível",
+            }
+            availability["label"] = raw_status_labels.get(
+                raw_status_key, availability["label"]
+            )
 
     try:
         games = list(get_athlete_logs(str(player_id), year))
