@@ -5842,12 +5842,11 @@ def search_players_for_individual_analysis(
                                 "id": player_id,
                                 "player": name,
                                 "position": player.get("position"),
-                                "team": team_slug.upper(),
+                                "team": normalize_team_abbreviation(team_slug.upper()),
                             }
             except Exception as error:
                 logger.warning(
-                    "Falha ao consultar elenco %s na busca individual: %s",
-                    getattr(future, "team_slug", "unknown"),
+                    "Falha ao consultar elenco na busca individual: %s",
                     error
                 )
 
