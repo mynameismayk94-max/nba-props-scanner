@@ -5952,7 +5952,7 @@ def get_individual_player_analysis(
         "status": "ok",
         "player_id": str(player_id),
         "player": (player_name or "").strip() or appearances[0].get("player") or "Jogador",
-        "team": appearances[0].get("team"),
+        "team": normalize_team_abbreviation(appearances[0].get("team") or ""),
         "market": market,
         "market_label": market_label,
         "line": line,
