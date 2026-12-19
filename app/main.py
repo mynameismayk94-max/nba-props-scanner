@@ -41,6 +41,7 @@ from app.teammate_context import (
 from app.availability_context import (
     parse_espn_injuries,
     select_eligible_players,
+    _availability_for_player,
 )
 from app.nba_injury_reports import get_official_nba_injury_status
 from app.audit_metrics import build_context_reference_metrics, build_market_score_bands, build_teammate_split_metrics, build_gap_group_metrics, build_model_comparison, build_top10_vs_rest_metrics, is_temporally_valid_peer, spearman_correlation
@@ -5915,20 +5916,14 @@ def get_individual_player_analysis(
             "source": "ESPN injury report",
         }
     else:
-        matched = select_eligible_players(
-            [{
+        availability = _availability_for_player(
+            {
                 "player_id": str(player_id),
                 "player": selected_player_name or "Jogador",
                 "team": "",
-            }],
+            },
             injury_index,
-            limit=1,
-        )[0]
-        availability = matched[0].get("availability") if matched else None
-        availability = availability or {
-            "availability": "unknown",
-            "status_raw": None,
-        }
+        )
         availability_key = availability.get("availability")
         availability_labels = {
             "confirmed_out": "Fora",
