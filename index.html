@@ -1001,14 +1001,11 @@
         <p class="scanner-intro">Investigue o histórico de um jogador, sem depender do Top 10 da Pesquisa. Informe a linha que encontrou na casa para comparar com os jogos anteriores.</p>
         <div id="individual-subscription-gate" class="hidden mt-2 rounded-lg border border-amber-700/60 bg-amber-950/30 p-3" role="status" aria-live="polite"><div class="text-xs font-bold text-amber-200">Plano não ativo</div><p class="mt-1 text-[11px] leading-relaxed text-gray-300">Para acessar as pesquisas e análises do NBA Props Analytics, conclua a contratação e aguarde a confirmação do pagamento.</p><button type="button" data-subscription-open class="subscription-gate-button mt-2 rounded-md bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white">Ver planos e formas de pagamento</button></div>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
-        <div>
-          <label for="individual-player-search" class="block text-[10px] font-semibold text-gray-300 mb-1">Buscar jogador</label>
-          <input id="individual-player-search" type="search" maxlength="60" placeholder="Ex.: Jaylen Brown" class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-xs text-white">
-        </div>
-        <button type="button" onclick="buscarJogadoresIndividuais()" class="market-button self-end">Buscar jogador</button>
+      <div>
+        <label for="individual-player-search" class="block text-[10px] font-semibold text-gray-300 mb-1">Buscar jogador</label>
+        <input id="individual-player-search" type="search" maxlength="60" autocomplete="off" oninput="agendarBuscaJogadoresIndividuais()" onkeydown="if(event.key==='Enter'){event.preventDefault();buscarJogadoresIndividuais();}" placeholder="Digite parte do nome. Ex.: Brown, Tatum ou Siakam" class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-3 text-sm text-white placeholder:text-gray-500 focus:border-emerald-500 focus:outline-none">
       </div>
-      <p id="individual-search-status" class="text-[10px] text-gray-400" role="status" aria-live="polite">Digite pelo menos duas letras para pesquisar nos elencos atuais da NBA.</p>
+      <p id="individual-search-status" class="text-[10px] text-gray-400" role="status" aria-live="polite">Comece a digitar (2 letras ou mais). As opções aparecem automaticamente; pode usar apenas parte do nome.</p>
       <div id="individual-player-results" class="space-y-1"></div>
     </div>
     <div id="individual-player-analysis" class="glass-panel p-3 space-y-3 hidden">
@@ -1016,7 +1013,7 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div>
           <label for="individual-market" class="block text-[10px] font-semibold text-gray-300 mb-1">Mercado</label>
-          <select id="individual-market" class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-xs text-white">
+          <select id="individual-market" onchange="atualizarSugestoesLinha()" class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-3 text-sm text-white">
             <option value="points">Pontos</option>
             <option value="assists">Assistências</option>
             <option value="rebounds">Rebotes</option>
@@ -1026,8 +1023,10 @@
           </select>
         </div>
         <div>
-          <label for="individual-line" class="block text-[10px] font-semibold text-gray-300 mb-1">Linha de referência (opcional)</label>
-          <input id="individual-line" type="text" maxlength="6" placeholder="Ex.: 3,5" inputmode="decimal" class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-xs text-white">
+          <label for="individual-line" class="block text-[10px] font-semibold text-gray-300 mb-1">Qual linha você quer comparar? <span class="font-normal text-gray-500">(opcional)</span></label>
+          <input id="individual-line" type="text" maxlength="6" placeholder="Ex.: 3,5 ou 4,5" inputmode="decimal" autocomplete="off" class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-3 text-sm text-white placeholder:text-gray-500 focus:border-emerald-500 focus:outline-none">
+          <p class="mt-1 text-[9px] text-gray-500">Use vírgula ou ponto. Se deixar vazio, verá apenas o histórico e as médias.</p>
+          <div id="individual-line-presets" class="mt-2 flex flex-wrap gap-1.5" aria-label="Sugestões de linhas"></div>
         </div>
       </div>
       <button type="button" onclick="consultarAnaliseIndividual()" class="market-button w-full">Consultar histórico</button>
@@ -1573,36 +1572,78 @@ function switchTab(tab) {
 
 let individualSearchResults = [];
 let selectedIndividualPlayer = null;
+let individualSearchTimer = null;
+let individualSearchRequestId = 0;
+
+function agendarBuscaJogadoresIndividuais() {
+  clearTimeout(individualSearchTimer);
+  const input = document.getElementById('individual-player-search');
+  const status = document.getElementById('individual-search-status');
+  const results = document.getElementById('individual-player-results');
+  const query = (input?.value || '').trim();
+  individualSearchRequestId++;
+  if (query.length < 2) {
+    individualSearchResults = [];
+    results.innerHTML = '';
+    status.textContent = 'Digite mais uma letra para começar a busca.';
+    return;
+  }
+  status.textContent = 'Buscando jogadores...';
+  individualSearchTimer = setTimeout(() => buscarJogadoresIndividuais(), 350);
+}
 
 async function buscarJogadoresIndividuais() {
   if (billingAccessBlocked()) return;
+  clearTimeout(individualSearchTimer);
   const input = document.getElementById('individual-player-search');
   const status = document.getElementById('individual-search-status');
   const results = document.getElementById('individual-player-results');
   const query = (input?.value || '').trim();
   if (query.length < 2) {
     status.textContent = 'Digite pelo menos duas letras.';
+    results.innerHTML = '';
     return;
   }
-  status.textContent = 'Consultando elencos da NBA...';
+  const requestId = ++individualSearchRequestId;
+  status.textContent = 'Buscando opções nos elencos atuais da NBA...';
   results.innerHTML = '';
   try {
     const data = await requisicao('/player-analysis/search?q=' + encodeURIComponent(query));
+    if (requestId !== individualSearchRequestId) return;
     individualSearchResults = data.players || [];
     if (!individualSearchResults.length) {
-      status.textContent = 'Nenhum jogador encontrado nos elencos consultados. Confira a grafia e tente novamente.';
+      status.textContent = 'Nenhum resultado com esse trecho. Tente outra parte do nome ou apenas o sobrenome.';
       return;
     }
-    status.textContent = individualSearchResults.length + ' jogador(es) encontrado(s). Selecione um nome para analisar.';
+    status.textContent = individualSearchResults.length + ' opção(ões). Toque no jogador desejado.';
     results.innerHTML = individualSearchResults.map((player, index) =>
-      '<button type="button" onclick="selecionarJogadorIndividual(' + index + ')" class="w-full text-left rounded-lg border border-gray-800 bg-gray-950/70 px-3 py-2 hover:border-emerald-600 flex items-center justify-between gap-2">' +
-        '<span class="text-xs font-semibold text-white">' + escapeHtml(player.player) + '</span>' +
-        '<span class="text-[10px] text-gray-400">' + escapeHtml(player.team || '') + ' · ' + escapeHtml(player.position || 'Posição não informada') + '</span>' +
+      '<button type="button" onclick="selecionarJogadorIndividual(' + index + ')" class="w-full text-left rounded-lg border border-gray-800 bg-gray-950/70 px-3 py-3 hover:border-emerald-600 focus:border-emerald-500 flex items-center justify-between gap-2">' +
+        '<span class="text-sm font-semibold text-white">' + escapeHtml(player.player) + '</span>' +
+        '<span class="text-[10px] text-gray-400 text-right">' + escapeHtml(player.team || '') + ' · ' + escapeHtml(player.position || 'Posição não informada') + '</span>' +
       '</button>'
     ).join('');
   } catch (error) {
+    if (requestId !== individualSearchRequestId) return;
     status.textContent = 'Não foi possível buscar jogadores: ' + error.message;
   }
+}
+
+function atualizarSugestoesLinha() {
+  const market = document.getElementById('individual-market')?.value;
+  const presets = document.getElementById('individual-line-presets');
+  if (!presets) return;
+  const values = market === 'threes' ? ['2,5','3,5','4,5','5,5'] :
+    market === 'two_pa' ? ['5,5','7,5','9,5','11,5'] :
+    market === 'assists' ? ['2,5','3,5','4,5','5,5'] :
+    market === 'rebounds' ? ['3,5','4,5','5,5','6,5'] :
+    market === 'fgm' ? ['3,5','4,5','5,5','6,5'] : ['14,5','19,5','24,5','29,5'];
+  presets.innerHTML = '<span class="w-full text-[9px] text-gray-500 mb-0.5">Sugestões rápidas:</span>' +
+    values.map(value => '<button type="button" onclick="definirLinhaIndividual(\'' + value + '\')" class="rounded-md border border-gray-700 bg-gray-900 px-2.5 py-1.5 text-[10px] font-semibold text-gray-300 hover:border-emerald-600 hover:text-emerald-300">' + value + '</button>').join('');
+}
+
+function definirLinhaIndividual(value) {
+  const input = document.getElementById('individual-line');
+  if (input) input.value = value;
 }
 
 function selecionarJogadorIndividual(index) {
