@@ -1650,6 +1650,7 @@ function selecionarJogadorIndividual(index) {
   const player = individualSearchResults[index];
   if (!player) return;
   selectedIndividualPlayer = player;
+  atualizarSugestoesLinha();
   document.getElementById('individual-player-analysis').classList.remove('hidden');
   document.getElementById('individual-player-heading').innerHTML =
     '<div class="flex items-center justify-between gap-2"><div><h3 class="text-sm font-bold text-white">' + escapeHtml(player.player) + '</h3><p class="text-[10px] text-gray-400">' + escapeHtml(player.team || '') + ' · ' + escapeHtml(player.position || 'Posição não informada') + '</p></div><span class="text-[9px] rounded-full border border-emerald-700/60 px-2 py-1 text-emerald-300">Jogador selecionado</span></div>';
