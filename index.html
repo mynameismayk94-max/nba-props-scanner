@@ -1,13 +1,19 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<!-- Google tag (gtag.js) - Google Analytics 4 -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-JJZRTZP06R"></script>
+<!-- Google tag (gtag.js) - Google Analytics 4: medir somente o domínio de produção -->
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-JJZRTZP06R');
+  const npaAnalyticsProductionHost = ['nbapropsanalytics.com.br', 'www.nbapropsanalytics.com.br'].includes(window.location.hostname);
+  if (npaAnalyticsProductionHost) {
+    gtag('js', new Date());
+    gtag('config', 'G-JJZRTZP06R');
+    const npaAnalyticsScript = document.createElement('script');
+    npaAnalyticsScript.async = true;
+    npaAnalyticsScript.src = 'https://www.googletagmanager.com/gtag/js?id=G-JJZRTZP06R';
+    document.head.appendChild(npaAnalyticsScript);
+  }
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -3909,6 +3915,17 @@ if (contextRankingWrap) {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.detail || 'Não foi possível iniciar a contratação.');
+      trackGA4Event('begin_checkout', {
+        currency: 'BRL',
+        value: 34.90,
+        payment_type: billingType,
+        items: [{
+          item_id: 'npa_monthly',
+          item_name: 'NBA Props Analytics — plano mensal',
+          price: 34.90,
+          quantity: 1
+        }]
+      });
       if (result.checkout_url) {
         link.href = result.checkout_url;
         link.classList.remove('hidden');
