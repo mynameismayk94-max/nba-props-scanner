@@ -1720,7 +1720,7 @@ function renderizarResumoAnaliseIndividual() {
       '<div class="text-[9px] text-gray-400">Minutos: ' + numero(item.minutes_average,1) + '</div>' + above;
     return count === null
       ? '<div class="rounded-lg border border-gray-800 bg-gray-950/70 p-2">' + content + '</div>'
-      : '<button type="button" onclick="alternarHistoricoIndividual(\\'' + key + '\\')" aria-expanded="' + (individualExpandedWindow === key) + '" class="w-full text-left rounded-lg border ' + (individualExpandedWindow === key ? 'border-emerald-700/70' : 'border-gray-800') + ' bg-gray-950/70 p-2 hover:border-emerald-700">' +
+      : '<button type="button" onclick="alternarHistoricoIndividual(\'' + key + '\')" aria-expanded="' + (individualExpandedWindow === key) + '" class="w-full text-left rounded-lg border ' + (individualExpandedWindow === key ? 'border-emerald-700/70' : 'border-gray-800') + ' bg-gray-950/70 p-2 hover:border-emerald-700">' +
         '<div class="text-[10px] text-gray-400">' + label + '</div>' +
         '<div class="text-lg font-bold text-white">' + numero(item.average,2) + '</div>' +
         '<div class="text-[9px] text-gray-400">Mediana: ' + numero(item.median,2) + '</div>' +
