@@ -120,6 +120,28 @@
     }
   }
 
+
+  /* Controles da análise individual: foco consistente em verde também no mobile. */
+  #individual-player-analysis select,
+  #individual-player-analysis input,
+  #individual-player-analysis button {
+    -webkit-tap-highlight-color: transparent;
+  }
+  #individual-player-analysis select {
+    color-scheme: dark;
+    accent-color: #10b981;
+    outline: none;
+  }
+  #individual-player-analysis select:focus,
+  #individual-player-analysis input:focus,
+  #individual-player-analysis button:focus {
+    outline: none !important;
+    border-color: #10b981 !important;
+    box-shadow: 0 0 0 1px rgba(16,185,129,.35) !important;
+  }
+  #individual-player-analysis button:active {
+    background-color: rgba(6,78,59,.35);
+  }
 </style>
 <title>Estatísticas de Jogadores da NBA | NBA Props Analytics</title>
 <meta name="description" content="Pesquise estatísticas de jogadores da NBA: pontos, rebotes, assistências, médias, histórico recente e contexto defensivo em uma plataforma de análise.">
@@ -1673,7 +1695,6 @@ function selecionarJogadorIndividual(index) {
 }
 
 let individualAnalysisResult = null;
-let individualExpandedWindow = null;
 
 function limparPesquisaIndividual() {
   clearTimeout(individualSearchTimer);
@@ -1697,49 +1718,50 @@ function limparPesquisaIndividual() {
   input.focus();
 }
 
-function alternarHistoricoIndividual(period) {
-  individualExpandedWindow = individualExpandedWindow === period ? null : period;
-  renderizarResumoAnaliseIndividual();
-}
-
 function renderizarResumoAnaliseIndividual() {
   const result = individualAnalysisResult;
   if (!result) return;
   const line = result.line;
   const windows = result.windows || {};
-  const labels = [['L5','Últimos 5',5],['L10','Últimos 10',10],['L15','Últimos 15',15],['season','Temporada',null]];
+  const labels = [['L5','Últimos 5'],['L10','Últimos 10'],['L15','Últimos 15'],['season','Temporada']];
   const summary = document.getElementById('individual-analysis-summary');
   const games = document.getElementById('individual-analysis-games');
-  summary.innerHTML = '<div class="grid grid-cols-2 lg:grid-cols-4 gap-2">' + labels.map(([key,label,count]) => {
-    const item = windows[key] || {};
-    const above = line === null ? '<div class="text-[9px] text-gray-500 mt-1">Informe uma linha para comparar</div>' :
-      '<div class="text-[10px] text-emerald-300 mt-1">' + (item.above_line ?? 0) + '/' + (item.stat_games ?? 0) + ' acima (' + (item.above_line_pct == null ? '—' : numero(item.above_line_pct,1) + '%') + ')</div>';
-    const content = '<div class="text-[10px] text-gray-400">' + label + '</div>' +
-      '<div class="text-lg font-bold text-white">' + numero(item.average,2) + '</div>' +
-      '<div class="text-[9px] text-gray-400">Mediana: ' + numero(item.median,2) + '</div>' +
-      '<div class="text-[9px] text-gray-400">Minutos: ' + numero(item.minutes_average,1) + '</div>' + above;
-    return count === null
-      ? '<div class="rounded-lg border border-gray-800 bg-gray-950/70 p-2">' + content + '</div>'
-      : '<button type="button" onclick="alternarHistoricoIndividual(\'' + key + '\')" aria-expanded="' + (individualExpandedWindow === key) + '" class="w-full text-left rounded-lg border ' + (individualExpandedWindow === key ? 'border-emerald-700/70' : 'border-gray-800') + ' bg-gray-950/70 p-2 hover:border-emerald-700">' +
-        '<div class="text-[10px] text-gray-400">' + label + '</div>' +
-        '<div class="text-lg font-bold text-white">' + numero(item.average,2) + '</div>' +
-        '<div class="text-[9px] text-gray-400">Mediana: ' + numero(item.median,2) + '</div>' +
-        '<div class="text-[9px] text-gray-400">Minutos: ' + numero(item.minutes_average,1) + '</div>' + above +
-        '<div class="text-[9px] font-semibold text-emerald-300 mt-2">' + (individualExpandedWindow === key ? 'Fechar confrontos ▲' : 'Ver confrontos ▼') + '</div></button>';
-  }).join('') + '</div>' +
-  '<p class="text-[9px] text-gray-500 mt-2">Médias calculadas sobre partidas com minutos positivos e valor estatístico disponível. A taxa acima da linha usa somente jogos com dado válido.</p>';
-  if (!individualExpandedWindow) {
-    games.innerHTML = '<p class="text-[9px] text-gray-500 mt-2">Toque em L5, L10 ou L15 para visualizar os confrontos desse período.</p>';
-    return;
-  }
-  const count = Number(individualExpandedWindow.slice(1));
-  const rows = (result.games || []).slice(0, count);
-  games.innerHTML = '<div class="text-[10px] font-semibold text-gray-300 mt-3 mb-1">Histórico · ' + (individualExpandedWindow) + ' · ' + escapeHtml(result.market_label || '') + '</div>' +
-    '<div class="overflow-x-auto"><table class="w-full text-[10px] text-left"><thead><tr class="text-gray-400 border-b border-gray-800"><th class="py-2 pr-2">Data</th><th class="py-2 pr-2">Adversário</th><th class="py-2 pr-2">Min</th><th class="py-2">Resultado</th></tr></thead><tbody>' +
-    rows.map(game => '<tr class="border-b border-gray-900"><td class="py-2 pr-2 text-gray-300">' + escapeHtml(game.date || '—') + '</td><td class="py-2 pr-2 text-gray-300">' + escapeHtml(game.opponent || '—') + '</td><td class="py-2 pr-2 text-gray-300">' + numero(game.minutes,1) + '</td><td class="py-2 font-bold ' + (line !== null && game.value != null && Number(game.value) > line ? 'text-emerald-300' : 'text-white') + '">' + numero(game.value,1) + '</td></tr>').join('') +
-    '</tbody></table></div>';
-}
 
+  summary.innerHTML = '<div class="grid grid-cols-2 gap-2">' + labels.map(([key,label]) => {
+    const item = windows[key] || {};
+    const above = line === null
+      ? '<div class="mt-2 text-[10px] text-gray-500">Sem comparação de linha</div>'
+      : '<div class="mt-2 text-[10px] font-semibold text-emerald-300">' +
+        (item.above_line ?? 0) + '/' + (item.stat_games ?? 0) + ' acima · ' +
+        (item.above_line_pct == null ? '—' : numero(item.above_line_pct,1) + '%') + '</div>';
+    return '<article class="min-w-0 rounded-lg border border-gray-800 bg-gray-950/80 p-3">' +
+      '<div class="text-[10px] font-semibold uppercase tracking-wide text-gray-400">' + label + '</div>' +
+      '<div class="mt-1 text-2xl leading-tight font-bold tabular-nums text-white">' + numero(item.average,2) + '</div>' +
+      '<div class="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-[10px]">' +
+        '<span class="text-gray-500">Mediana</span><span class="text-right font-semibold text-gray-200">' + numero(item.median,2) + '</span>' +
+        '<span class="text-gray-500">Minutos médios</span><span class="text-right font-semibold text-gray-200">' + numero(item.minutes_average,1) + '</span>' +
+      '</div>' + above + '</article>';
+  }).join('') + '</div>' +
+  '<p class="mt-2 text-[10px] leading-relaxed text-gray-500">Médias calculadas sobre partidas com minutos positivos e valor estatístico disponível. A comparação considera somente jogos com dado válido.</p>';
+
+  const rows = (result.games || []).slice(0,15);
+  games.innerHTML = '<div class="mt-4 mb-2 flex items-center justify-between gap-2">' +
+    '<h3 class="text-xs font-bold text-white">Últimos 15 jogos</h3>' +
+    '<span class="text-[10px] text-gray-500">' + rows.length + ' registros</span></div>' +
+    (rows.length ? '<div class="overflow-x-auto rounded-lg border border-gray-800"><table class="w-full min-w-[290px] text-[11px] text-left">' +
+    '<thead class="bg-gray-900"><tr class="text-[10px] uppercase tracking-wide text-gray-400">' +
+    '<th class="px-2 py-2">Data</th><th class="px-2 py-2">Adversário</th><th class="px-2 py-2 text-right">Min</th><th class="px-2 py-2 text-right">Resultado</th>' +
+    '</tr></thead><tbody>' + rows.map(game =>
+      '<tr class="border-t border-gray-800/80">' +
+      '<td class="whitespace-nowrap px-2 py-2 text-gray-300">' + escapeHtml(game.date || '—') + '</td>' +
+      '<td class="whitespace-nowrap px-2 py-2 text-gray-300">' + escapeHtml(game.opponent || '—') + '</td>' +
+      '<td class="px-2 py-2 text-right tabular-nums text-gray-300">' + numero(game.minutes,1) + '</td>' +
+      '<td class="px-2 py-2 text-right tabular-nums font-bold ' +
+      (line !== null && game.value != null && Number(game.value) > line ? 'text-emerald-300' : 'text-white') + '">' +
+      numero(game.value,1) + '</td></tr>'
+    ).join('') + '</tbody></table></div>' :
+    '<p class="rounded-lg border border-gray-800 bg-gray-950/60 p-3 text-[11px] text-gray-400">Nenhum jogo com participação disponível para este jogador.</p>');
+}
 async function consultarAnaliseIndividual() {
   if (billingAccessBlocked()) return;
   if (!selectedIndividualPlayer) return;
