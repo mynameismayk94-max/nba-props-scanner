@@ -1072,7 +1072,7 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div>
           <label for="individual-market" class="block text-[10px] font-semibold text-gray-300 mb-1">Mercado</label>
-          <select id="individual-market" onchange="atualizarSugestoesLinha()" class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-3 text-sm text-white">
+          <select id="individual-market" onchange="aoAlterarMercadoIndividual()" class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-3 text-sm text-white">
             <option value="points">Pontos</option>
             <option value="assists">Assistências</option>
             <option value="rebounds">Rebotes</option>
@@ -1687,18 +1687,48 @@ async function buscarJogadoresIndividuais() {
   }
 }
 
-function atualizarSugestoesLinha() {
-  const market = document.getElementById('individual-market')?.value;
+function renderizarSugestoesLinhaIndividual(result) {
   const presets = document.getElementById('individual-line-presets');
   if (!presets) return;
-  const values = market === 'threes' ? ['2,5','3,5','4,5','5,5'] :
-    market === 'two_pa' ? ['5,5','7,5','9,5','11,5'] :
-    market === 'assists' ? ['2,5','3,5','4,5','5,5'] :
-    market === 'rebounds' ? ['3,5','4,5','5,5','6,5'] :
-    market === 'fgm' ? ['3,5','4,5','5,5','6,5'] : ['14,5','19,5','24,5','29,5'];
-  presets.innerHTML = '<span class="w-full text-[9px] text-gray-500 mb-0.5">Sugestões rápidas:</span>' +
-    values.map(value => '<button type="button" onclick="definirLinhaIndividual(\'' + value + '\')" class="rounded-md border border-gray-700 bg-gray-900 px-2.5 py-1.5 text-[10px] font-semibold text-gray-300 hover:border-emerald-600 hover:text-emerald-300">' + value + '</button>').join('');
+  const window15 = result?.windows?.L15 || {};
+  const games = (result?.games || []).filter(game =>
+    game.value !== null && game.value !== undefined && Number.isFinite(Number(game.value))
+  );
+  const median = Number.isFinite(Number(window15.median))
+    ? Number(window15.median)
+    : (games.length ? (() => {
+        const sorted = games.map(game => Number(game.value)).sort((a,b) => a-b);
+        const middle = Math.floor(sorted.length / 2);
+        return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+      })() : null);
+  const sample = Number(window15.stat_games ?? games.length);
+  if (median === null || !Number.isFinite(median) || sample < 5) {
+    presets.innerHTML = '<span class="w-full text-[9px] text-gray-500">Histórico insuficiente para sugerir linhas com segurança (mínimo de 5 jogos válidos).</span>';
+    return;
+  }
+  const base = Math.floor(median);
+  const values = [...new Set([base - 1.5, base - 0.5, base + 0.5, base + 1.5]
+    .filter(value => value >= 0.5)
+    .map(value => value.toFixed(1).replace('.', ',')))];
+  presets.innerHTML = '<span class="w-full text-[9px] text-gray-500 mb-0.5">Sugestões pela mediana L15 · ' + sample + ' jogos válidos:</span>' +
+    values.map(value => '<button type="button" data-line="' + value + '" class="rounded-md border border-gray-700 bg-gray-900 px-2.5 py-1.5 text-[10px] font-semibold text-gray-300 hover:border-emerald-600 hover:text-emerald-300">' + value + '</button>').join('');
+  presets.querySelectorAll('button[data-line]').forEach(button =>
+    button.addEventListener('click', () => definirLinhaIndividual(button.dataset.line))
+  );
+  const currentLine = document.getElementById('individual-line')?.value.trim().replace(',', '.');
+  sincronizarSelecaoLinhaIndividual(currentLine ? Number(currentLine).toFixed(1).replace('.', ',') : null);
+}
+
+function aoAlterarMercadoIndividual() {
+  const input = document.getElementById('individual-line');
+  if (input) input.value = '';
   sincronizarSelecaoLinhaIndividual(null);
+  if (selectedIndividualPlayer) {
+    consultarAnaliseIndividual();
+  } else {
+    const presets = document.getElementById('individual-line-presets');
+    if (presets) presets.innerHTML = '<span class="w-full text-[9px] text-gray-500">Selecione um jogador para calcular sugestões com base no histórico.</span>';
+  }
 }
 
 function sincronizarSelecaoLinhaIndividual(value) {
@@ -1723,7 +1753,6 @@ function selecionarJogadorIndividual(index) {
   const player = individualSearchResults[index];
   if (!player) return;
   selectedIndividualPlayer = player;
-  atualizarSugestoesLinha();
   document.getElementById('individual-player-analysis').classList.remove('hidden');
   document.getElementById('individual-player-heading').innerHTML =
     '<h3 class="text-sm font-bold text-white">' + escapeHtml(player.player) + '</h3><p class="text-[10px] text-gray-400">' + escapeHtml(player.team || '') + ' · ' + escapeHtml(player.position || 'Posição não informada') + '</p>';
@@ -1736,7 +1765,12 @@ function selecionarJogadorIndividual(index) {
   document.getElementById('individual-analysis-games').innerHTML = '';
   document.getElementById('individual-analysis-status').textContent = 'Jogador selecionado. Escolha o mercado e consulte o histórico.';
   document.getElementById('individual-starter-note').textContent = '';
+  const lineInput = document.getElementById('individual-line');
+  if (lineInput) lineInput.value = '';
+  const presets = document.getElementById('individual-line-presets');
+  if (presets) presets.innerHTML = '<span class="w-full text-[9px] text-gray-500">Calculando sugestões com base no histórico do jogador...</span>';
   document.getElementById('individual-player-analysis').scrollIntoView({behavior:'smooth', block:'start'});
+  consultarAnaliseIndividual();
 }
 
 let individualAnalysisResult = null;
@@ -1750,6 +1784,10 @@ function limparPesquisaIndividual() {
   const input = document.getElementById('individual-player-search');
   input.value = '';
   input.disabled = false;
+  const lineInput = document.getElementById('individual-line');
+  if (lineInput) lineInput.value = '';
+  const presets = document.getElementById('individual-line-presets');
+  if (presets) presets.innerHTML = '';
   document.getElementById('individual-player-results').innerHTML = '';
   document.getElementById('individual-search-status').textContent = 'Comece a digitar (2 letras ou mais). As opções aparecem automaticamente.';
   document.getElementById('individual-player-analysis').classList.add('hidden');
@@ -1830,7 +1868,8 @@ async function consultarAnaliseIndividual() {
     const result = await requisicao(url);
     const windows = result.windows || {};
     const labels = [['L5','Últimos 5'],['L10','Últimos 10'],['L15','Últimos 15'],['season','Temporada']];
-    individualAnalysisResult = {...result, line};
+    individualAnalysisResult = {...result, line, playerId: selectedIndividualPlayer.id, market};
+    renderizarSugestoesLinhaIndividual(individualAnalysisResult);
     renderizarResumoAnaliseIndividual();
     status.textContent = result.games_available + ' partidas com participação encontradas na temporada ' + result.season_year + '.';
     const availability = result.availability || {};
