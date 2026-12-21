@@ -5482,10 +5482,7 @@ def collect_candidates(
     availability_report_status = "ok"
     availability_report_warning = None
     try:
-        injury_payload = request_json(
-            "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries"
-        )
-        injury_index = parse_espn_injuries(injury_payload)
+        injury_index = _get_individual_analysis_injury_index(int(time.time() // 180))
         if not injury_index:
             availability_report_status = "empty"
             availability_report_warning = "A ESPN retornou um relatório válido, mas sem atletas listados."
@@ -5851,18 +5848,30 @@ def search_players_for_individual_analysis(
                     error
                 )
 
-    results = sorted(
+    all_results = sorted(
         players_by_id.values(),
         key=lambda item: item["player"].casefold()
-    )[:20]
+    )
+    results = all_results[:20]
 
     return {
         "status": "ok",
         "query": q,
         "count": len(results),
+        "total_count": len(all_results),
+        "has_more": len(all_results) > len(results),
         "players": results,
         "source": "ESPN current-season team rosters"
     }
+
+
+@lru_cache(maxsize=2)
+def _get_individual_analysis_injury_index(cache_bucket: int):
+    """Compartilha o relatório de lesões por 3 minutos entre consultas individuais."""
+    payload = request_json(
+        "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries"
+    )
+    return parse_espn_injuries(payload)
 
 
 @app.get("/player-analysis/{player_id}")
