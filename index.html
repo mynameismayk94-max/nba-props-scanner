@@ -281,6 +281,8 @@
   th:first-child, td:first-child { text-align: left; padding-left: 10px; }
   tr:hover td { background: rgba(31, 41, 55, 0.4); }
 
+  @keyframes individual-search-progress { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+  .individual-search-progress-bar { animation: individual-search-progress 1.25s ease-in-out infinite; }
   .individual-player-option { background: rgba(3,7,18,.72) !important; color: #f3f4f6 !important; border-color: #1f2937 !important; }
   .individual-player-option:hover, .individual-player-option:focus, .individual-player-option:active { background: rgba(6,78,59,.24) !important; color: #fff !important; border-color: rgba(16,185,129,.65) !important; outline: none; }
   #individual-player-search:disabled { opacity: 1; color: #a7f3d0; border-color: rgba(16,185,129,.55); }
@@ -1062,6 +1064,10 @@
         <input id="individual-player-search" type="search" maxlength="60" autocomplete="off" oninput="agendarBuscaJogadoresIndividuais()" onkeydown="if(event.key==='Enter'){event.preventDefault();buscarJogadoresIndividuais();}" placeholder="Digite parte do nome. Ex.: Brown, Tatum ou Siakam" class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-3 text-sm text-white placeholder:text-gray-500 focus:border-emerald-500 focus:outline-none">
       </div>
       <p id="individual-search-status" class="text-[10px] text-gray-400" role="status" aria-live="polite">Comece a digitar (2 letras ou mais). As opções aparecem automaticamente; pode usar apenas parte do nome.</p>
+      <div id="individual-search-progress" class="hidden" aria-hidden="true">
+        <div class="h-1 w-full overflow-hidden rounded-full bg-gray-800"><div class="individual-search-progress-bar h-full w-2/5 rounded-full bg-emerald-500"></div></div>
+        <p class="mt-1 text-[9px] leading-relaxed text-gray-500">Na primeira busca, o carregamento pode levar um pouco mais de tempo enquanto os elencos da NBA são consultados. As próximas buscas tendem a ser mais rápidas.</p>
+      </div>
       <div id="individual-player-results" class="space-y-1"></div>
     </div>
     <div id="individual-player-analysis" class="glass-panel p-3 space-y-3 hidden">
@@ -1644,10 +1650,14 @@ function agendarBuscaJogadoresIndividuais() {
   if (query.length < 2) {
     individualSearchResults = [];
     results.innerHTML = '';
-    status.textContent = 'Digite mais uma letra para começar a busca.';
+    status.textContent = query.length === 0
+      ? 'Comece a digitar (2 letras ou mais). As opções aparecem automaticamente; pode usar apenas parte do nome.'
+      : 'Digite mais uma letra para começar a busca.';
+    const progress = document.getElementById('individual-search-progress');
+    if (progress) progress.classList.add('hidden');
     return;
   }
-  status.textContent = 'Buscando jogadores...';
+  status.textContent = 'Preparando a busca...';
   individualSearchTimer = setTimeout(() => buscarJogadoresIndividuais(), 350);
 }
 
@@ -1664,7 +1674,9 @@ async function buscarJogadoresIndividuais() {
     return;
   }
   const requestId = ++individualSearchRequestId;
-  status.textContent = 'Buscando opções nos elencos atuais da NBA...';
+  const progress = document.getElementById('individual-search-progress');
+  if (progress) progress.classList.remove('hidden');
+  status.textContent = 'Buscando jogadores nos elencos atuais da NBA...';
   results.innerHTML = '';
   try {
     const data = await requisicao('/player-analysis/search?q=' + encodeURIComponent(query));
@@ -1674,7 +1686,10 @@ async function buscarJogadoresIndividuais() {
       status.textContent = 'Nenhum resultado com esse trecho. Tente outra parte do nome ou apenas o sobrenome.';
       return;
     }
-    status.textContent = individualSearchResults.length + ' opção(ões). Toque no jogador desejado.';
+    const total = Number(data.total_count ?? data.count ?? individualSearchResults.length);
+    status.textContent = total > individualSearchResults.length
+      ? 'Mostrando ' + individualSearchResults.length + ' de ' + total + ' jogadores. Digite mais letras para refinar a busca.'
+      : individualSearchResults.length + ' opção(ões). Toque no jogador desejado.';
     results.innerHTML = individualSearchResults.map((player, index) =>
       '<button type="button" onclick="selecionarJogadorIndividual(' + index + ')" class="individual-player-option w-full text-left rounded-lg border border-gray-800 bg-gray-950/70 px-3 py-3 hover:border-emerald-600 focus:border-emerald-500 flex items-center justify-between gap-2">' +
         '<span class="text-sm font-semibold text-white">' + escapeHtml(player.player) + '</span>' +
@@ -1684,6 +1699,8 @@ async function buscarJogadoresIndividuais() {
   } catch (error) {
     if (requestId !== individualSearchRequestId) return;
     status.textContent = 'Não foi possível buscar jogadores: ' + error.message;
+  } finally {
+    if (requestId === individualSearchRequestId && progress) progress.classList.add('hidden');
   }
 }
 
