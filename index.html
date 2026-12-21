@@ -142,6 +142,31 @@
   #individual-player-analysis button:active {
     background-color: rgba(6,78,59,.35);
   }
+
+  /* Linha manual e sugestões rápidas: remover realce azul ao tocar/selecionar. */
+  #individual-line {
+    caret-color: #34d399 !important;
+    -webkit-tap-highlight-color: transparent !important;
+  }
+  #individual-line::selection {
+    background: rgba(16,185,129,.55);
+    color: #fff;
+  }
+  #individual-line-presets button {
+    background: #111827 !important;
+    color: #d1d5db !important;
+    border-color: #374151 !important;
+    -webkit-tap-highlight-color: transparent !important;
+  }
+  #individual-line-presets button:focus,
+  #individual-line-presets button:focus-visible,
+  #individual-line-presets button:active {
+    background: rgba(6,78,59,.45) !important;
+    color: #a7f3d0 !important;
+    border-color: #10b981 !important;
+    outline: none !important;
+    box-shadow: 0 0 0 1px rgba(16,185,129,.3) !important;
+  }
 </style>
 <title>Estatísticas de Jogadores da NBA | NBA Props Analytics</title>
 <meta name="description" content="Pesquise estatísticas de jogadores da NBA: pontos, rebotes, assistências, médias, histórico recente e contexto defensivo em uma plataforma de análise.">
