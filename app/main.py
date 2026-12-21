@@ -5894,10 +5894,7 @@ def get_individual_player_analysis(
     availability_report_status = "ok"
     injury_index = {}
     try:
-        injury_payload = request_json(
-            "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries"
-        )
-        injury_index = parse_espn_injuries(injury_payload)
+        injury_index = _get_individual_analysis_injury_index(int(time.time() // 180))
         if not injury_index:
             availability_report_status = "empty"
     except Exception as error:
