@@ -1702,7 +1702,6 @@ function limparPesquisaIndividual() {
   individualSearchResults = [];
   selectedIndividualPlayer = null;
   individualAnalysisResult = null;
-  individualExpandedWindow = null;
   const input = document.getElementById('individual-player-search');
   input.value = '';
   input.disabled = false;
@@ -1787,7 +1786,6 @@ async function consultarAnaliseIndividual() {
     const windows = result.windows || {};
     const labels = [['L5','Últimos 5'],['L10','Últimos 10'],['L15','Últimos 15'],['season','Temporada']];
     individualAnalysisResult = {...result, line};
-    individualExpandedWindow = null;
     renderizarResumoAnaliseIndividual();
     status.textContent = result.games_available + ' partidas com participação encontradas na temporada ' + result.season_year + '.';
     const availability = result.availability || {};
