@@ -120,6 +120,59 @@
     }
   }
 
+
+  /* Controles da análise individual: foco consistente em verde também no mobile. */
+  #individual-player-analysis select,
+  #individual-player-analysis input,
+  #individual-player-analysis button {
+    -webkit-tap-highlight-color: transparent;
+  }
+  #individual-player-analysis select {
+    color-scheme: dark;
+    accent-color: #10b981;
+    outline: none;
+  }
+  #individual-player-analysis select:focus,
+  #individual-player-analysis input:focus,
+  #individual-player-analysis button:focus {
+    outline: none !important;
+    border-color: #10b981 !important;
+    box-shadow: 0 0 0 1px rgba(16,185,129,.35) !important;
+  }
+  #individual-player-analysis button:active {
+    background-color: rgba(6,78,59,.35);
+  }
+
+  /* Linha manual e sugestões rápidas: remover realce azul ao tocar/selecionar. */
+  #individual-line {
+    caret-color: #34d399 !important;
+    -webkit-tap-highlight-color: transparent !important;
+  }
+  #individual-line::selection {
+    background: rgba(16,185,129,.55);
+    color: #fff;
+  }
+  #individual-line-presets button {
+    background: #111827 !important;
+    color: #d1d5db !important;
+    border-color: #374151 !important;
+    -webkit-tap-highlight-color: transparent !important;
+  }
+  #individual-line-presets button:focus,
+  #individual-line-presets button:focus-visible,
+  #individual-line-presets button:active {
+    background: rgba(6,78,59,.45) !important;
+    color: #a7f3d0 !important;
+    border-color: #10b981 !important;
+    outline: none !important;
+    box-shadow: 0 0 0 1px rgba(16,185,129,.3) !important;
+  }
+  #individual-line-presets button.selected {
+    background: rgba(6,78,59,.55) !important;
+    color: #a7f3d0 !important;
+    border-color: #34d399 !important;
+    box-shadow: 0 0 0 1px rgba(52,211,153,.35) !important;
+  }
 </style>
 <title>Estatísticas de Jogadores da NBA | NBA Props Analytics</title>
 <meta name="description" content="Pesquise estatísticas de jogadores da NBA: pontos, rebotes, assistências, médias, histórico recente e contexto defensivo em uma plataforma de análise.">
@@ -228,6 +281,11 @@
   th:first-child, td:first-child { text-align: left; padding-left: 10px; }
   tr:hover td { background: rgba(31, 41, 55, 0.4); }
 
+  @keyframes individual-search-progress { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+  .individual-search-progress-bar { animation: individual-search-progress 1.25s ease-in-out infinite; }
+  .individual-player-option { background: rgba(3,7,18,.72) !important; color: #f3f4f6 !important; border-color: #1f2937 !important; }
+  .individual-player-option:hover, .individual-player-option:focus, .individual-player-option:active { background: rgba(6,78,59,.24) !important; color: #fff !important; border-color: rgba(16,185,129,.65) !important; outline: none; }
+  #individual-player-search:disabled { opacity: 1; color: #a7f3d0; border-color: rgba(16,185,129,.55); }
   .metric { font-weight: bold; color: #34d399; }
   .period-label { font-size: 9px; color: #9ca3af; font-weight: bold; margin-bottom: 1px; }
   .metric-value { font-size: 12px; font-weight: bold; color: #f3f4f6; }
@@ -837,6 +895,7 @@
       <button id="tab-scanner-btn" onclick="switchTab('scanner')" class="tab-button active px-2.5 py-1 rounded-md text-[11px] font-medium text-gray-400 hover:text-white transition-all h-6 flex items-center">
         Scanner
       </button>
+      <button id="tab-player-analysis-btn" onclick="switchTab('player-analysis')" class="tab-button px-2 py-1 rounded-md text-[10px] font-medium text-gray-400 hover:text-white transition-all h-6 flex items-center">Análise de jogador</button>
       <button id="tab-history-btn" onclick="switchTab('history')" class="tab-button px-2.5 py-1 rounded-md text-[11px] font-medium text-gray-400 hover:text-white transition-all h-6 flex items-center">
         Auditoria
       </button>
@@ -991,6 +1050,57 @@
 
   </section>
 
+
+  <!-- ==================== ANÁLISE INDIVIDUAL DE JOGADORES ==================== -->
+  <section id="tab-player-analysis" class="hidden space-y-3">
+    <div class="glass-panel p-3 space-y-3">
+      <div>
+        <h2 class="text-xs font-bold text-white uppercase tracking-wide">Análise individual de jogadores</h2>
+        <p class="scanner-intro">Investigue o histórico de um jogador, sem depender do Top 10 da Pesquisa. Informe a linha que encontrou na casa para comparar com os jogos anteriores.</p>
+        <div id="individual-subscription-gate" class="hidden mt-2 rounded-lg border border-amber-700/60 bg-amber-950/30 p-3" role="status" aria-live="polite"><div class="text-xs font-bold text-amber-200">Plano não ativo</div><p class="mt-1 text-[11px] leading-relaxed text-gray-300">Para acessar as pesquisas e análises do NBA Props Analytics, conclua a contratação e aguarde a confirmação do pagamento.</p><button type="button" data-subscription-open class="subscription-gate-button mt-2 rounded-md bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white">Ver planos e formas de pagamento</button></div>
+      </div>
+      <div>
+        <label for="individual-player-search" class="block text-[10px] font-semibold text-gray-300 mb-1">Buscar jogador</label>
+        <input id="individual-player-search" type="search" maxlength="60" autocomplete="off" oninput="agendarBuscaJogadoresIndividuais()" onkeydown="if(event.key==='Enter'){event.preventDefault();buscarJogadoresIndividuais();}" placeholder="Digite parte do nome. Ex.: Brown, Tatum ou Siakam" class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-3 text-sm text-white placeholder:text-gray-500 focus:border-emerald-500 focus:outline-none">
+      </div>
+      <p id="individual-search-status" class="text-[10px] text-gray-400" role="status" aria-live="polite">Comece a digitar (2 letras ou mais). As opções aparecem automaticamente; pode usar apenas parte do nome.</p>
+      <div id="individual-search-progress" class="hidden" aria-hidden="true">
+        <div class="h-1 w-full overflow-hidden rounded-full bg-gray-800"><div class="individual-search-progress-bar h-full w-2/5 rounded-full bg-emerald-500"></div></div>
+        <p class="mt-1 text-[9px] leading-relaxed text-gray-500">Na primeira busca, o carregamento pode levar um pouco mais de tempo enquanto os elencos da NBA são consultados. As próximas buscas tendem a ser mais rápidas.</p>
+      </div>
+      <div id="individual-player-results" class="space-y-1"></div>
+    </div>
+    <div id="individual-player-analysis" class="glass-panel p-3 space-y-3 hidden">
+      <div class="flex items-center justify-between gap-3 rounded-lg border border-emerald-800/60 bg-emerald-950/20 p-3">
+        <div class="min-w-0"><div class="text-[9px] font-bold uppercase tracking-wide text-emerald-300">Jogador selecionado</div><div id="individual-player-heading" class="mt-1 min-w-0"></div></div>
+        <button type="button" onclick="limparPesquisaIndividual()" class="shrink-0 rounded-lg border border-emerald-600/70 bg-emerald-700/20 px-3 py-2 text-[11px] font-bold text-emerald-200 hover:bg-emerald-700/40">Nova pesquisa</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div>
+          <label for="individual-market" class="block text-[10px] font-semibold text-gray-300 mb-1">Mercado</label>
+          <select id="individual-market" onchange="aoAlterarMercadoIndividual()" class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-3 text-sm text-white">
+            <option value="points">Pontos</option>
+            <option value="assists">Assistências</option>
+            <option value="rebounds">Rebotes</option>
+            <option value="threes" selected>Tentativas de 3 pontos</option>
+            <option value="two_pa">Tentativas de 2 pontos</option>
+            <option value="fgm">Cestas convertidas</option>
+          </select>
+        </div>
+        <div>
+          <label for="individual-line" class="block text-[10px] font-semibold text-gray-300 mb-1">Qual linha você quer comparar?</label>
+          <input id="individual-line" type="text" maxlength="6" placeholder="Ex.: 3,5 ou 4,5" inputmode="decimal" autocomplete="off" oninput="limparSelecaoLinhaIndividual()" class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-3 text-sm text-white placeholder:text-gray-500 focus:border-emerald-500 focus:outline-none">
+          <p class="mt-1 text-[9px] text-gray-500">Use vírgula ou ponto. Escolha uma sugestão ou digite a linha manualmente.</p>
+          <div id="individual-line-presets" class="mt-2 flex flex-wrap gap-1.5" aria-label="Sugestões de linhas"></div>
+        </div>
+      </div>
+      <button type="button" onclick="consultarAnaliseIndividual()" class="market-button w-full">Consultar histórico</button>
+      <p id="individual-analysis-status" class="text-[10px] text-gray-400" role="status" aria-live="polite"></p>
+      <div id="individual-analysis-summary"></div>
+      <div id="individual-analysis-games" class="overflow-x-auto"></div>
+      <p id="individual-starter-note" class="text-[10px] text-amber-300 leading-relaxed"></p>
+    </div>
+  </section>
 
   <!-- ==================== TAB 2: AUDITORIA INDEPENDENTE ==================== -->
   <section id="tab-history" class="space-y-3 hidden">
@@ -1432,10 +1542,10 @@ function billingAccessBlocked() {
 
 function showModuleSubscriptionGates() {
   const blocked = billingAccessBlocked();
-  ['tab-history', 'tab-context'].forEach((sectionId, index) => {
+  ['tab-history', 'tab-context', 'tab-player-analysis'].forEach((sectionId, index) => {
     const section = document.getElementById(sectionId);
     if (!section) return;
-    const gate = document.getElementById(index === 0 ? 'audit-subscription-gate' : 'context-subscription-gate');
+    const gate = document.getElementById(index === 0 ? 'audit-subscription-gate' : (index === 1 ? 'context-subscription-gate' : 'individual-subscription-gate'));
     if (gate) gate.classList.toggle('hidden', !blocked);
     section.querySelectorAll('button, input, select, textarea').forEach(control => {
       if (control.hasAttribute('data-subscription-open')) return;
@@ -1496,11 +1606,13 @@ function setAuditCohort(cohort) {
 function switchTab(tab) {
   const tabs = {
     scanner: document.getElementById('tab-scanner'),
+    'player-analysis': document.getElementById('tab-player-analysis'),
     history: document.getElementById('tab-history'),
     context: document.getElementById('tab-context')
   };
   const buttons = {
     scanner: document.getElementById('tab-scanner-btn'),
+    'player-analysis': document.getElementById('tab-player-analysis-btn'),
     history: document.getElementById('tab-history-btn'),
     context: document.getElementById('tab-context-btn')
   };
@@ -1519,6 +1631,322 @@ function switchTab(tab) {
     const contextDate = document.getElementById('context-date');
     if(contextDate && !contextDate.value) contextDate.value = data.value;
     atualizarContextoHojeEConsultar();
+  }
+}
+
+
+let individualSearchResults = [];
+let selectedIndividualPlayer = null;
+let individualSearchTimer = null;
+let individualSearchRequestId = 0;
+
+function agendarBuscaJogadoresIndividuais() {
+  clearTimeout(individualSearchTimer);
+  const input = document.getElementById('individual-player-search');
+  const status = document.getElementById('individual-search-status');
+  const results = document.getElementById('individual-player-results');
+  const query = (input?.value || '').trim();
+  individualSearchRequestId++;
+  if (query.length < 2) {
+    individualSearchResults = [];
+    results.innerHTML = '';
+    status.textContent = query.length === 0
+      ? 'Comece a digitar (2 letras ou mais). As opções aparecem automaticamente; pode usar apenas parte do nome.'
+      : 'Digite mais uma letra para começar a busca.';
+    const progress = document.getElementById('individual-search-progress');
+    if (progress) progress.classList.add('hidden');
+    return;
+  }
+  status.textContent = 'Preparando a busca...';
+  individualSearchTimer = setTimeout(() => buscarJogadoresIndividuais(), 350);
+}
+
+async function buscarJogadoresIndividuais() {
+  if (billingAccessBlocked()) return;
+  clearTimeout(individualSearchTimer);
+  const input = document.getElementById('individual-player-search');
+  const status = document.getElementById('individual-search-status');
+  const results = document.getElementById('individual-player-results');
+  const query = (input?.value || '').trim();
+  if (query.length < 2) {
+    status.textContent = 'Digite pelo menos duas letras.';
+    results.innerHTML = '';
+    return;
+  }
+  const requestId = ++individualSearchRequestId;
+  const progress = document.getElementById('individual-search-progress');
+  if (progress) progress.classList.remove('hidden');
+  status.textContent = 'Buscando jogadores nos elencos atuais da NBA...';
+  results.innerHTML = '';
+  try {
+    const data = await requisicao('/player-analysis/search?q=' + encodeURIComponent(query));
+    if (requestId !== individualSearchRequestId) return;
+    individualSearchResults = data.players || [];
+    if (!individualSearchResults.length) {
+      status.textContent = 'Nenhum resultado com esse trecho. Tente outra parte do nome ou apenas o sobrenome.';
+      return;
+    }
+    const total = Number(data.total_count ?? data.count ?? individualSearchResults.length);
+    status.textContent = total > individualSearchResults.length
+      ? 'Mostrando ' + individualSearchResults.length + ' de ' + total + ' jogadores. Digite mais letras para refinar a busca.'
+      : individualSearchResults.length + ' opção(ões). Toque no jogador desejado.';
+    results.innerHTML = individualSearchResults.map((player, index) =>
+      '<button type="button" onclick="selecionarJogadorIndividual(' + index + ')" class="individual-player-option w-full text-left rounded-lg border border-gray-800 bg-gray-950/70 px-3 py-3 hover:border-emerald-600 focus:border-emerald-500 flex items-center justify-between gap-2">' +
+        '<span class="text-sm font-semibold text-white">' + escapeHtml(player.player) + '</span>' +
+        '<span class="text-[10px] text-gray-400 text-right">' + escapeHtml(player.team || '') + ' · ' + escapeHtml(player.position || 'Posição não informada') + '</span>' +
+      '</button>'
+    ).join('');
+  } catch (error) {
+    if (requestId !== individualSearchRequestId) return;
+    status.textContent = 'Não foi possível buscar jogadores: ' + error.message;
+  } finally {
+    if (requestId === individualSearchRequestId && progress) progress.classList.add('hidden');
+  }
+}
+
+function renderizarSugestoesLinhaIndividual(result) {
+  const presets = document.getElementById('individual-line-presets');
+  if (!presets) return;
+  const window15 = result?.windows?.L15 || {};
+  const games = (result?.games || []).filter(game =>
+    game.value !== null && game.value !== undefined && Number.isFinite(Number(game.value))
+  );
+  const median = window15.median !== null && window15.median !== undefined && Number.isFinite(Number(window15.median))
+    ? Number(window15.median)
+    : (games.length ? (() => {
+        const sorted = games.map(game => Number(game.value)).sort((a,b) => a-b);
+        const middle = Math.floor(sorted.length / 2);
+        return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+      })() : null);
+  const sample = Number(window15.stat_games ?? games.length);
+  if (median === null || !Number.isFinite(median) || sample < 5) {
+    presets.innerHTML = '<span class="w-full text-[9px] text-gray-500">Histórico insuficiente para sugerir linhas com segurança (mínimo de 5 jogos válidos).</span>';
+    return;
+  }
+  const base = Math.floor(median);
+  const values = [...new Set([base - 1.5, base - 0.5, base + 0.5, base + 1.5]
+    .filter(value => value >= 0.5)
+    .map(value => value.toFixed(1).replace('.', ',')))];
+  presets.innerHTML = '<span class="w-full text-[9px] text-gray-500 mb-0.5">Sugestões pela mediana L15 · ' + sample + ' jogos válidos:</span>' +
+    values.map(value => '<button type="button" data-line="' + value + '" class="rounded-md border border-gray-700 bg-gray-900 px-2.5 py-1.5 text-[10px] font-semibold text-gray-300 hover:border-emerald-600 hover:text-emerald-300">' + value + '</button>').join('');
+  presets.querySelectorAll('button[data-line]').forEach(button =>
+    button.addEventListener('click', () => definirLinhaIndividual(button.dataset.line))
+  );
+  const currentLine = document.getElementById('individual-line')?.value.trim().replace(',', '.');
+  sincronizarSelecaoLinhaIndividual(currentLine ? Number(currentLine).toFixed(1).replace('.', ',') : null);
+}
+
+function aoAlterarMercadoIndividual() {
+  const input = document.getElementById('individual-line');
+  if (input) input.value = '';
+  sincronizarSelecaoLinhaIndividual(null);
+  limparResultadosAnaliseIndividual('Mercado alterado. Escolha uma linha para consultar o histórico.');
+  if (selectedIndividualPlayer) {
+    carregarSugestoesLinhaIndividual();
+  } else {
+    const presets = document.getElementById('individual-line-presets');
+    if (presets) presets.innerHTML = '<span class="w-full text-[9px] text-gray-500">Selecione um jogador para calcular sugestões com base no histórico.</span>';
+  }
+}
+
+function sincronizarSelecaoLinhaIndividual(value) {
+  document.querySelectorAll('#individual-line-presets button').forEach(button => {
+    const selected = value !== null && button.textContent.trim() === String(value);
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+  });
+}
+
+function limparResultadosAnaliseIndividual(message = 'Linha alterada. Clique em “Consultar histórico” para atualizar a comparação.') {
+  individualAnalysisResult = null;
+  individualHistoryRequestId++;
+  document.getElementById('individual-analysis-summary').innerHTML = '';
+  document.getElementById('individual-analysis-games').innerHTML = '';
+  document.getElementById('individual-starter-note').textContent = '';
+  document.getElementById('individual-analysis-status').textContent = message;
+}
+
+function limparSelecaoLinhaIndividual() {
+  sincronizarSelecaoLinhaIndividual(null);
+  limparResultadosAnaliseIndividual();
+}
+
+function definirLinhaIndividual(value) {
+  const input = document.getElementById('individual-line');
+  if (input) input.value = value;
+  sincronizarSelecaoLinhaIndividual(value);
+  limparResultadosAnaliseIndividual('Linha ' + value + ' selecionada. Clique em “Consultar histórico”.');
+}
+
+function selecionarJogadorIndividual(index) {
+  const player = individualSearchResults[index];
+  if (!player) return;
+  selectedIndividualPlayer = player;
+  document.getElementById('individual-player-analysis').classList.remove('hidden');
+  document.getElementById('individual-player-heading').innerHTML =
+    '<h3 class="text-sm font-bold text-white">' + escapeHtml(player.player) + '</h3><p class="text-[10px] text-gray-400">' + escapeHtml(player.team || '') + ' · ' + escapeHtml(player.position || 'Posição não informada') + '</p>';
+  const searchInput = document.getElementById('individual-player-search');
+  searchInput.value = player.player;
+  searchInput.disabled = true;
+  document.getElementById('individual-player-results').innerHTML = '';
+  document.getElementById('individual-search-status').textContent = 'Jogador selecionado. Para escolher outro, toque em “Nova pesquisa”.';
+  document.getElementById('individual-analysis-summary').innerHTML = '';
+  document.getElementById('individual-analysis-games').innerHTML = '';
+  document.getElementById('individual-analysis-status').textContent = 'Jogador selecionado. Escolha o mercado e consulte o histórico.';
+  document.getElementById('individual-starter-note').textContent = '';
+  const lineInput = document.getElementById('individual-line');
+  if (lineInput) lineInput.value = '';
+  const presets = document.getElementById('individual-line-presets');
+  if (presets) presets.innerHTML = '<span class="w-full text-[9px] text-gray-500">Calculando sugestões com base no histórico do jogador...</span>';
+  document.getElementById('individual-player-analysis').scrollIntoView({behavior:'smooth', block:'start'});
+  carregarSugestoesLinhaIndividual();
+}
+
+let individualAnalysisResult = null;
+let individualHistoryRequestId = 0;
+
+function limparPesquisaIndividual() {
+  clearTimeout(individualSearchTimer);
+  individualSearchRequestId++;
+  individualSearchResults = [];
+  selectedIndividualPlayer = null;
+  individualAnalysisResult = null;
+  individualHistoryRequestId++;
+  const input = document.getElementById('individual-player-search');
+  input.value = '';
+  input.disabled = false;
+  const lineInput = document.getElementById('individual-line');
+  if (lineInput) lineInput.value = '';
+  const presets = document.getElementById('individual-line-presets');
+  if (presets) presets.innerHTML = '';
+  document.getElementById('individual-player-results').innerHTML = '';
+  document.getElementById('individual-search-status').textContent = 'Comece a digitar (2 letras ou mais). As opções aparecem automaticamente.';
+  document.getElementById('individual-player-analysis').classList.add('hidden');
+  document.getElementById('individual-player-analysis').classList.add('hidden');
+  document.getElementById('individual-player-heading').innerHTML = '';
+  document.getElementById('individual-analysis-summary').innerHTML = '';
+  document.getElementById('individual-analysis-games').innerHTML = '';
+  document.getElementById('individual-analysis-status').textContent = '';
+  document.getElementById('individual-starter-note').textContent = '';
+  input.focus();
+}
+
+function renderizarResumoAnaliseIndividual() {
+  const result = individualAnalysisResult;
+  if (!result) return;
+  const line = result.line;
+  const windows = result.windows || {};
+  const labels = [['L5','Últimos 5'],['L10','Últimos 10'],['L15','Últimos 15'],['season','Temporada']];
+  const summary = document.getElementById('individual-analysis-summary');
+  const games = document.getElementById('individual-analysis-games');
+
+  summary.innerHTML = '<div class="grid grid-cols-2 gap-2">' + labels.map(([key,label]) => {
+    const item = windows[key] || {};
+    const above = line === null
+      ? '<div class="mt-2 text-[10px] text-gray-500">Sem comparação de linha</div>'
+      : '<div class="mt-2 text-[10px] font-semibold text-emerald-300">' +
+        (item.above_line ?? 0) + '/' + (item.stat_games ?? 0) + ' acima · ' +
+        (item.above_line_pct == null ? '—' : numero(item.above_line_pct,1) + '%') + '</div>';
+    return '<article class="min-w-0 rounded-lg border border-gray-800 bg-gray-950/80 p-3">' +
+      '<div class="text-[10px] font-semibold uppercase tracking-wide text-gray-400">' + label + '</div>' +
+      '<div class="mt-1 text-2xl leading-tight font-bold tabular-nums text-white">' + numero(item.average,2) + '</div>' +
+      '<div class="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-[10px]">' +
+        '<span class="text-gray-500">Mediana</span><span class="text-right font-semibold text-gray-200">' + numero(item.median,2) + '</span>' +
+        '<span class="text-gray-500">Minutos médios</span><span class="text-right font-semibold text-gray-200">' + numero(item.minutes_average,1) + '</span>' +
+      '</div>' + above + '</article>';
+  }).join('') + '</div>' +
+  '<p class="mt-2 text-[10px] leading-relaxed text-gray-500">Médias calculadas sobre partidas com minutos positivos e valor estatístico disponível. A comparação considera somente jogos com dado válido.</p>';
+
+  const rows = (result.games || []).slice(0,15);
+  games.innerHTML = '<div class="mt-4 mb-2 flex items-center justify-between gap-2">' +
+    '<h3 class="text-xs font-bold text-white">Últimos 15 jogos</h3>' +
+    '<span class="text-[10px] text-gray-500">' + rows.length + ' registros</span></div>' +
+    (rows.length ? '<div class="overflow-x-auto rounded-lg border border-gray-800"><table class="w-full min-w-[290px] text-[11px] text-left">' +
+    '<thead class="bg-gray-900"><tr class="text-[10px] uppercase tracking-wide text-gray-400">' +
+    '<th class="px-2 py-2">Data</th><th class="px-2 py-2">Adversário</th><th class="px-2 py-2 text-right">Min</th><th class="px-2 py-2 text-right">Resultado</th>' +
+    '</tr></thead><tbody>' + rows.map(game =>
+      '<tr class="border-t border-gray-800/80">' +
+      '<td class="whitespace-nowrap px-2 py-2 text-gray-300">' + escapeHtml(game.date || '—') + '</td>' +
+      '<td class="whitespace-nowrap px-2 py-2 text-gray-300">' + escapeHtml(game.opponent || '—') + '</td>' +
+      '<td class="px-2 py-2 text-right tabular-nums text-gray-300">' + numero(game.minutes,1) + '</td>' +
+      '<td class="px-2 py-2 text-right tabular-nums font-bold ' +
+      (line !== null && game.value != null && Number(game.value) > line ? 'text-emerald-300' : 'text-white') + '">' +
+      numero(game.value,1) + '</td></tr>'
+    ).join('') + '</tbody></table></div>' :
+    '<p class="rounded-lg border border-gray-800 bg-gray-950/60 p-3 text-[11px] text-gray-400">Nenhum jogo com participação disponível para este jogador.</p>');
+}
+async function carregarSugestoesLinhaIndividual() {
+  if (!selectedIndividualPlayer || billingAccessBlocked()) return;
+  const requestId = ++individualHistoryRequestId;
+  const market = document.getElementById('individual-market').value;
+  const presets = document.getElementById('individual-line-presets');
+  const status = document.getElementById('individual-analysis-status');
+  presets.innerHTML = '<span class="w-full text-[9px] text-gray-500">Calculando sugestões com base no histórico do jogador...</span>';
+  status.textContent = 'Escolha uma linha sugerida ou informe uma linha manual.';
+  try {
+    const url = '/player-analysis/' + encodeURIComponent(selectedIndividualPlayer.id) +
+      '?market=' + encodeURIComponent(market) +
+      '&player_name=' + encodeURIComponent(selectedIndividualPlayer.player);
+    const result = await requisicao(url);
+    if (requestId !== individualHistoryRequestId) return;
+    renderizarSugestoesLinhaIndividual(result);
+    if (!presets.querySelector('button[data-line]')) {
+      status.textContent = 'Sugestões calculadas. Você também pode informar uma linha manual.';
+    }
+  } catch (error) {
+    if (requestId !== individualHistoryRequestId) return;
+    presets.innerHTML = '<span class="w-full text-[9px] text-amber-300">Não foi possível calcular sugestões agora. Você pode informar uma linha manual.</span>';
+    status.textContent = 'Informe uma linha manual para consultar o histórico.';
+  }
+}
+
+async function consultarAnaliseIndividual() {
+  if (billingAccessBlocked()) return;
+  if (!selectedIndividualPlayer) return;
+  const market = document.getElementById('individual-market').value;
+  const rawLine = document.getElementById('individual-line').value.trim().replace(',', '.');
+  const line = rawLine === '' ? null : Number(rawLine);
+  const requestId = ++individualHistoryRequestId;
+  const status = document.getElementById('individual-analysis-status');
+  const summary = document.getElementById('individual-analysis-summary');
+  const games = document.getElementById('individual-analysis-games');
+  if (rawLine === '') {
+    status.textContent = 'Selecione uma linha sugerida ou informe uma linha manual antes de consultar.';
+    summary.innerHTML = '';
+    games.innerHTML = '';
+    return;
+  }
+  if (!Number.isFinite(line) || line < 0 || line > 100) {
+    status.textContent = 'Informe uma linha válida entre 0 e 100.';
+    summary.innerHTML = '';
+    games.innerHTML = '';
+    return;
+  }
+  status.textContent = 'Consultando o histórico do jogador...';
+  summary.innerHTML = '';
+  games.innerHTML = '';
+  try {
+    let url = '/player-analysis/' + encodeURIComponent(selectedIndividualPlayer.id) +
+      '?market=' + encodeURIComponent(market) +
+      '&player_name=' + encodeURIComponent(selectedIndividualPlayer.player);
+    if (line !== null) url += '&line=' + encodeURIComponent(line);
+    const result = await requisicao(url);
+    if (requestId !== individualHistoryRequestId) return;
+    const windows = result.windows || {};
+    const labels = [['L5','Últimos 5'],['L10','Últimos 10'],['L15','Últimos 15'],['season','Temporada']];
+    individualAnalysisResult = {...result, line, playerId: selectedIndividualPlayer.id, market};
+    renderizarSugestoesLinhaIndividual(individualAnalysisResult);
+    renderizarResumoAnaliseIndividual();
+    status.textContent = result.games_available + ' partidas com participação encontradas na temporada ' + result.season_year + '.';
+    const availability = result.availability || {};
+    const availabilityText = 'Disponibilidade: ' + (availability.label || 'Não confirmada') +
+      (availability.status_raw ? ' (' + availability.status_raw + ')' : '') +
+      (availability.detail ? ' · ' + availability.detail : '');
+    document.getElementById('individual-starter-note').textContent =
+      availabilityText + '. Titularidade: não confirmada pela fonte disponível.';
+  } catch (error) {
+    if (requestId !== individualHistoryRequestId) return;
+    status.textContent = 'Não foi possível consultar o histórico: ' + error.message;
   }
 }
 
