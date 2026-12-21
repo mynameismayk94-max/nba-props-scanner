@@ -228,6 +228,9 @@
   th:first-child, td:first-child { text-align: left; padding-left: 10px; }
   tr:hover td { background: rgba(31, 41, 55, 0.4); }
 
+  .individual-player-option { background: rgba(3,7,18,.72) !important; color: #f3f4f6 !important; border-color: #1f2937 !important; }
+  .individual-player-option:hover, .individual-player-option:focus, .individual-player-option:active { background: rgba(6,78,59,.24) !important; color: #fff !important; border-color: rgba(16,185,129,.65) !important; outline: none; }
+  #individual-player-search:disabled { opacity: 1; color: #a7f3d0; border-color: rgba(16,185,129,.55); }
   .metric { font-weight: bold; color: #34d399; }
   .period-label { font-size: 9px; color: #9ca3af; font-weight: bold; margin-bottom: 1px; }
   .metric-value { font-size: 12px; font-weight: bold; color: #f3f4f6; }
@@ -837,7 +840,7 @@
       <button id="tab-scanner-btn" onclick="switchTab('scanner')" class="tab-button active px-2.5 py-1 rounded-md text-[11px] font-medium text-gray-400 hover:text-white transition-all h-6 flex items-center">
         Scanner
       </button>
-      <button id="tab-player-analysis-btn" onclick="switchTab('player-analysis')" class="tab-button px-2 py-1 rounded-md text-[10px] font-medium text-gray-400 hover:text-white transition-all h-6 flex items-center">Análise</button>
+      <button id="tab-player-analysis-btn" onclick="switchTab('player-analysis')" class="tab-button px-2 py-1 rounded-md text-[10px] font-medium text-gray-400 hover:text-white transition-all h-6 flex items-center">Análise de jogador</button>
       <button id="tab-history-btn" onclick="switchTab('history')" class="tab-button px-2.5 py-1 rounded-md text-[11px] font-medium text-gray-400 hover:text-white transition-all h-6 flex items-center">
         Auditoria
       </button>
@@ -1009,7 +1012,10 @@
       <div id="individual-player-results" class="space-y-1"></div>
     </div>
     <div id="individual-player-analysis" class="glass-panel p-3 space-y-3 hidden">
-      <div id="individual-player-heading"></div>
+      <div class="flex items-center justify-between gap-3 rounded-lg border border-emerald-800/60 bg-emerald-950/20 p-3">
+        <div class="min-w-0"><div class="text-[9px] font-bold uppercase tracking-wide text-emerald-300">Jogador selecionado</div><div id="individual-player-heading" class="mt-1 min-w-0"></div></div>
+        <button type="button" onclick="limparPesquisaIndividual()" class="shrink-0 rounded-lg border border-emerald-600/70 bg-emerald-700/20 px-3 py-2 text-[11px] font-bold text-emerald-200 hover:bg-emerald-700/40">Nova pesquisa</button>
+      </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div>
           <label for="individual-market" class="block text-[10px] font-semibold text-gray-300 mb-1">Mercado</label>
@@ -1617,7 +1623,7 @@ async function buscarJogadoresIndividuais() {
     }
     status.textContent = individualSearchResults.length + ' opção(ões). Toque no jogador desejado.';
     results.innerHTML = individualSearchResults.map((player, index) =>
-      '<button type="button" onclick="selecionarJogadorIndividual(' + index + ')" class="w-full text-left rounded-lg border border-gray-800 bg-gray-950/70 px-3 py-3 hover:border-emerald-600 focus:border-emerald-500 flex items-center justify-between gap-2">' +
+      '<button type="button" onclick="selecionarJogadorIndividual(' + index + ')" class="individual-player-option w-full text-left rounded-lg border border-gray-800 bg-gray-950/70 px-3 py-3 hover:border-emerald-600 focus:border-emerald-500 flex items-center justify-between gap-2">' +
         '<span class="text-sm font-semibold text-white">' + escapeHtml(player.player) + '</span>' +
         '<span class="text-[10px] text-gray-400 text-right">' + escapeHtml(player.team || '') + ' · ' + escapeHtml(player.position || 'Posição não informada') + '</span>' +
       '</button>'
@@ -1653,7 +1659,12 @@ function selecionarJogadorIndividual(index) {
   atualizarSugestoesLinha();
   document.getElementById('individual-player-analysis').classList.remove('hidden');
   document.getElementById('individual-player-heading').innerHTML =
-    '<div class="flex items-center justify-between gap-2"><div><h3 class="text-sm font-bold text-white">' + escapeHtml(player.player) + '</h3><p class="text-[10px] text-gray-400">' + escapeHtml(player.team || '') + ' · ' + escapeHtml(player.position || 'Posição não informada') + '</p></div><button type="button" onclick="limparPesquisaIndividual()" class="shrink-0 rounded-md border border-emerald-700/60 px-3 py-2 text-[10px] font-bold text-emerald-300 hover:bg-emerald-950/40">Nova pesquisa</button></div>';
+    '<h3 class="text-sm font-bold text-white">' + escapeHtml(player.player) + '</h3><p class="text-[10px] text-gray-400">' + escapeHtml(player.team || '') + ' · ' + escapeHtml(player.position || 'Posição não informada') + '</p>';
+  const searchInput = document.getElementById('individual-player-search');
+  searchInput.value = player.player;
+  searchInput.disabled = true;
+  document.getElementById('individual-player-results').innerHTML = '';
+  document.getElementById('individual-search-status').textContent = 'Jogador selecionado. Para escolher outro, toque em “Nova pesquisa”.';
   document.getElementById('individual-analysis-summary').innerHTML = '';
   document.getElementById('individual-analysis-games').innerHTML = '';
   document.getElementById('individual-analysis-status').textContent = 'Jogador selecionado. Escolha o mercado e consulte o histórico.';
@@ -1673,8 +1684,10 @@ function limparPesquisaIndividual() {
   individualExpandedWindow = null;
   const input = document.getElementById('individual-player-search');
   input.value = '';
+  input.disabled = false;
   document.getElementById('individual-player-results').innerHTML = '';
   document.getElementById('individual-search-status').textContent = 'Comece a digitar (2 letras ou mais). As opções aparecem automaticamente.';
+  document.getElementById('individual-player-analysis').classList.add('hidden');
   document.getElementById('individual-player-analysis').classList.add('hidden');
   document.getElementById('individual-player-heading').innerHTML = '';
   document.getElementById('individual-analysis-summary').innerHTML = '';
