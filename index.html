@@ -167,6 +167,12 @@
     outline: none !important;
     box-shadow: 0 0 0 1px rgba(16,185,129,.3) !important;
   }
+  #individual-line-presets button.selected {
+    background: rgba(6,78,59,.55) !important;
+    color: #a7f3d0 !important;
+    border-color: #34d399 !important;
+    box-shadow: 0 0 0 1px rgba(52,211,153,.35) !important;
+  }
 </style>
 <title>Estatísticas de Jogadores da NBA | NBA Props Analytics</title>
 <meta name="description" content="Pesquise estatísticas de jogadores da NBA: pontos, rebotes, assistências, médias, histórico recente e contexto defensivo em uma plataforma de análise.">
@@ -1077,7 +1083,7 @@
         </div>
         <div>
           <label for="individual-line" class="block text-[10px] font-semibold text-gray-300 mb-1">Qual linha você quer comparar? <span class="font-normal text-gray-500">(opcional)</span></label>
-          <input id="individual-line" type="text" maxlength="6" placeholder="Ex.: 3,5 ou 4,5" inputmode="decimal" autocomplete="off" class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-3 text-sm text-white placeholder:text-gray-500 focus:border-emerald-500 focus:outline-none">
+          <input id="individual-line" type="text" maxlength="6" placeholder="Ex.: 3,5 ou 4,5" inputmode="decimal" autocomplete="off" oninput="limparSelecaoLinhaIndividual()" class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-3 text-sm text-white placeholder:text-gray-500 focus:border-emerald-500 focus:outline-none">
           <p class="mt-1 text-[9px] text-gray-500">Use vírgula ou ponto. Se deixar vazio, verá apenas o histórico e as médias.</p>
           <div id="individual-line-presets" class="mt-2 flex flex-wrap gap-1.5" aria-label="Sugestões de linhas"></div>
         </div>
@@ -1691,12 +1697,26 @@ function atualizarSugestoesLinha() {
     market === 'rebounds' ? ['3,5','4,5','5,5','6,5'] :
     market === 'fgm' ? ['3,5','4,5','5,5','6,5'] : ['14,5','19,5','24,5','29,5'];
   presets.innerHTML = '<span class="w-full text-[9px] text-gray-500 mb-0.5">Sugestões rápidas:</span>' +
-    values.map(value => '<button type="button" onclick="definirLinhaIndividual(\'' + value + '\')" class="rounded-md border border-gray-700 bg-gray-900 px-2.5 py-1.5 text-[10px] font-semibold text-gray-300 hover:border-emerald-600 hover:text-emerald-300">' + value + '</button>').join('');
+    values.map(value => '<button type="button" aria-pressed="false" onclick="definirLinhaIndividual(\\'' + value + '\\')" class="rounded-md border border-gray-700 bg-gray-900 px-2.5 py-1.5 text-[10px] font-semibold text-gray-300 hover:border-emerald-600 hover:text-emerald-300">' + value + '</button>').join('');
+  sincronizarSelecaoLinhaIndividual(null);
+}
+
+function sincronizarSelecaoLinhaIndividual(value) {
+  document.querySelectorAll('#individual-line-presets button').forEach(button => {
+    const selected = value !== null && button.textContent.trim() === String(value);
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+  });
+}
+
+function limparSelecaoLinhaIndividual() {
+  sincronizarSelecaoLinhaIndividual(null);
 }
 
 function definirLinhaIndividual(value) {
   const input = document.getElementById('individual-line');
   if (input) input.value = value;
+  sincronizarSelecaoLinhaIndividual(value);
 }
 
 function selecionarJogadorIndividual(index) {
