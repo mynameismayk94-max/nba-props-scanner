@@ -1082,9 +1082,9 @@
           </select>
         </div>
         <div>
-          <label for="individual-line" class="block text-[10px] font-semibold text-gray-300 mb-1">Qual linha você quer comparar? <span class="font-normal text-gray-500">(opcional)</span></label>
+          <label for="individual-line" class="block text-[10px] font-semibold text-gray-300 mb-1">Qual linha você quer comparar?</label>
           <input id="individual-line" type="text" maxlength="6" placeholder="Ex.: 3,5 ou 4,5" inputmode="decimal" autocomplete="off" oninput="limparSelecaoLinhaIndividual()" class="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-3 text-sm text-white placeholder:text-gray-500 focus:border-emerald-500 focus:outline-none">
-          <p class="mt-1 text-[9px] text-gray-500">Use vírgula ou ponto. Se deixar vazio, verá apenas o histórico e as médias.</p>
+          <p class="mt-1 text-[9px] text-gray-500">Use vírgula ou ponto. Escolha uma sugestão ou digite a linha manualmente.</p>
           <div id="individual-line-presets" class="mt-2 flex flex-wrap gap-1.5" aria-label="Sugestões de linhas"></div>
         </div>
       </div>
@@ -1723,8 +1723,9 @@ function aoAlterarMercadoIndividual() {
   const input = document.getElementById('individual-line');
   if (input) input.value = '';
   sincronizarSelecaoLinhaIndividual(null);
+  limparResultadosAnaliseIndividual('Mercado alterado. Escolha uma linha para consultar o histórico.');
   if (selectedIndividualPlayer) {
-    consultarAnaliseIndividual();
+    carregarSugestoesLinhaIndividual();
   } else {
     const presets = document.getElementById('individual-line-presets');
     if (presets) presets.innerHTML = '<span class="w-full text-[9px] text-gray-500">Selecione um jogador para calcular sugestões com base no histórico.</span>';
@@ -1739,14 +1740,25 @@ function sincronizarSelecaoLinhaIndividual(value) {
   });
 }
 
+function limparResultadosAnaliseIndividual(message = 'Linha alterada. Clique em “Consultar histórico” para atualizar a comparação.') {
+  individualAnalysisResult = null;
+  individualHistoryRequestId++;
+  document.getElementById('individual-analysis-summary').innerHTML = '';
+  document.getElementById('individual-analysis-games').innerHTML = '';
+  document.getElementById('individual-starter-note').textContent = '';
+  document.getElementById('individual-analysis-status').textContent = message;
+}
+
 function limparSelecaoLinhaIndividual() {
   sincronizarSelecaoLinhaIndividual(null);
+  limparResultadosAnaliseIndividual();
 }
 
 function definirLinhaIndividual(value) {
   const input = document.getElementById('individual-line');
   if (input) input.value = value;
   sincronizarSelecaoLinhaIndividual(value);
+  limparResultadosAnaliseIndividual('Linha ' + value + ' selecionada. Clique em “Consultar histórico”.');
 }
 
 function selecionarJogadorIndividual(index) {
@@ -1770,7 +1782,7 @@ function selecionarJogadorIndividual(index) {
   const presets = document.getElementById('individual-line-presets');
   if (presets) presets.innerHTML = '<span class="w-full text-[9px] text-gray-500">Calculando sugestões com base no histórico do jogador...</span>';
   document.getElementById('individual-player-analysis').scrollIntoView({behavior:'smooth', block:'start'});
-  consultarAnaliseIndividual();
+  carregarSugestoesLinhaIndividual();
 }
 
 let individualAnalysisResult = null;
@@ -1846,6 +1858,31 @@ function renderizarResumoAnaliseIndividual() {
     ).join('') + '</tbody></table></div>' :
     '<p class="rounded-lg border border-gray-800 bg-gray-950/60 p-3 text-[11px] text-gray-400">Nenhum jogo com participação disponível para este jogador.</p>');
 }
+async function carregarSugestoesLinhaIndividual() {
+  if (!selectedIndividualPlayer || billingAccessBlocked()) return;
+  const requestId = ++individualHistoryRequestId;
+  const market = document.getElementById('individual-market').value;
+  const presets = document.getElementById('individual-line-presets');
+  const status = document.getElementById('individual-analysis-status');
+  presets.innerHTML = '<span class="w-full text-[9px] text-gray-500">Calculando sugestões com base no histórico do jogador...</span>';
+  status.textContent = 'Escolha uma linha sugerida ou informe uma linha manual.';
+  try {
+    const url = '/player-analysis/' + encodeURIComponent(selectedIndividualPlayer.id) +
+      '?market=' + encodeURIComponent(market) +
+      '&player_name=' + encodeURIComponent(selectedIndividualPlayer.player);
+    const result = await requisicao(url);
+    if (requestId !== individualHistoryRequestId) return;
+    renderizarSugestoesLinhaIndividual(result);
+    if (!presets.querySelector('button[data-line]')) {
+      status.textContent = 'Sugestões calculadas. Você também pode informar uma linha manual.';
+    }
+  } catch (error) {
+    if (requestId !== individualHistoryRequestId) return;
+    presets.innerHTML = '<span class="w-full text-[9px] text-amber-300">Não foi possível calcular sugestões agora. Você pode informar uma linha manual.</span>';
+    status.textContent = 'Informe uma linha manual para consultar o histórico.';
+  }
+}
+
 async function consultarAnaliseIndividual() {
   if (billingAccessBlocked()) return;
   if (!selectedIndividualPlayer) return;
@@ -1856,8 +1893,16 @@ async function consultarAnaliseIndividual() {
   const status = document.getElementById('individual-analysis-status');
   const summary = document.getElementById('individual-analysis-summary');
   const games = document.getElementById('individual-analysis-games');
-  if (line !== null && (!Number.isFinite(line) || line < 0 || line > 100)) {
+  if (rawLine === '') {
+    status.textContent = 'Selecione uma linha sugerida ou informe uma linha manual antes de consultar.';
+    summary.innerHTML = '';
+    games.innerHTML = '';
+    return;
+  }
+  if (!Number.isFinite(line) || line < 0 || line > 100) {
     status.textContent = 'Informe uma linha válida entre 0 e 100.';
+    summary.innerHTML = '';
+    games.innerHTML = '';
     return;
   }
   status.textContent = 'Consultando o histórico do jogador...';
