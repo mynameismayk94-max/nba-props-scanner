@@ -1694,7 +1694,7 @@ function renderizarSugestoesLinhaIndividual(result) {
   const games = (result?.games || []).filter(game =>
     game.value !== null && game.value !== undefined && Number.isFinite(Number(game.value))
   );
-  const median = Number.isFinite(Number(window15.median))
+  const median = window15.median !== null && window15.median !== undefined && Number.isFinite(Number(window15.median))
     ? Number(window15.median)
     : (games.length ? (() => {
         const sorted = games.map(game => Number(game.value)).sort((a,b) => a-b);
@@ -1774,6 +1774,7 @@ function selecionarJogadorIndividual(index) {
 }
 
 let individualAnalysisResult = null;
+let individualHistoryRequestId = 0;
 
 function limparPesquisaIndividual() {
   clearTimeout(individualSearchTimer);
@@ -1781,6 +1782,7 @@ function limparPesquisaIndividual() {
   individualSearchResults = [];
   selectedIndividualPlayer = null;
   individualAnalysisResult = null;
+  individualHistoryRequestId++;
   const input = document.getElementById('individual-player-search');
   input.value = '';
   input.disabled = false;
@@ -1850,6 +1852,7 @@ async function consultarAnaliseIndividual() {
   const market = document.getElementById('individual-market').value;
   const rawLine = document.getElementById('individual-line').value.trim().replace(',', '.');
   const line = rawLine === '' ? null : Number(rawLine);
+  const requestId = ++individualHistoryRequestId;
   const status = document.getElementById('individual-analysis-status');
   const summary = document.getElementById('individual-analysis-summary');
   const games = document.getElementById('individual-analysis-games');
@@ -1866,6 +1869,7 @@ async function consultarAnaliseIndividual() {
       '&player_name=' + encodeURIComponent(selectedIndividualPlayer.player);
     if (line !== null) url += '&line=' + encodeURIComponent(line);
     const result = await requisicao(url);
+    if (requestId !== individualHistoryRequestId) return;
     const windows = result.windows || {};
     const labels = [['L5','Últimos 5'],['L10','Últimos 10'],['L15','Últimos 15'],['season','Temporada']];
     individualAnalysisResult = {...result, line, playerId: selectedIndividualPlayer.id, market};
@@ -1879,6 +1883,7 @@ async function consultarAnaliseIndividual() {
     document.getElementById('individual-starter-note').textContent =
       availabilityText + '. Titularidade: não confirmada pela fonte disponível.';
   } catch (error) {
+    if (requestId !== individualHistoryRequestId) return;
     status.textContent = 'Não foi possível consultar o histórico: ' + error.message;
   }
 }
