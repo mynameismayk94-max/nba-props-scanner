@@ -71,5 +71,39 @@ class AsaasReconciliationTests(unittest.TestCase):
         )
 
 
+    
+class FailingOutboxCursor:
+    def __init__(self):
+        self.statements = []
+
+    def execute(self, query, params=None):
+        self.statements.append(query)
+        if "INSERT INTO app_ga4_purchase_events" in query:
+            raise RuntimeError("simulated outbox database failure")
+
+
+class GA4IsolationTests(unittest.TestCase):
+    def test_outbox_database_failure_is_rolled_back_to_savepoint(self):
+        from app.asaas_reconciliation import _enqueue_purchase_event_best_effort
+
+        cursor = FailingOutboxCursor()
+        queued = _enqueue_purchase_event_best_effort(
+            cursor,
+            payment_id="pay_123",
+            user_id=42,
+            amount=PLAN_AMOUNT,
+            client_id="123456789.987654321",
+            session_id="1766420000",
+            is_first_payment=True,
+        )
+
+        self.assertFalse(queued)
+        self.assertIn("SAVEPOINT ga4_purchase_enqueue", cursor.statements)
+        self.assertIn("ROLLBACK TO SAVEPOINT ga4_purchase_enqueue", cursor.statements)
+        self.assertIn("RELEASE SAVEPOINT ga4_purchase_enqueue", cursor.statements)
+
+
+
+
 if __name__ == "__main__":
     unittest.main()
