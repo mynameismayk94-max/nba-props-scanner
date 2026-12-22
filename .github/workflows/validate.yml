@@ -9,6 +9,7 @@ on:
       - fix/email-confirmation-ux
       - fix/team-recent-form-and-abbr-normalization
       - fix/asaas-mobile-phone-validation
+      - feature/ga4-purchase-measurement-protocol
   pull_request:
     branches:
       - main
@@ -42,8 +43,11 @@ jobs:
       - name: Compile Python modules
         run: python -m compileall -q app
 
-      - name: Run Context Center unit tests
+      - name: Run Context Center and billing unit tests
         run: python -m unittest discover -s tests -v
+
+      - name: Run GA4 purchase Measurement Protocol tests explicitly
+        run: python -m unittest discover -s tests -p 'test_ga4_measurement.py' -v
 
       - name: Import API and verify Context routes
         run: |
