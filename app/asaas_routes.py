@@ -1879,6 +1879,26 @@ def process_asaas_webhook_queue(
         ) from None
 
 
+@router.post("/internal/billing/asaas-ga4-purchase-process")
+def process_asaas_ga4_purchase_queue(
+    limit: int = 25,
+    x_admin_key: str | None = Header(default=None),
+):
+    """Drain only the GA4 purchase outbox; never reconcile Asaas webhooks here."""
+    _validate_webhook_processor_admin(x_admin_key)
+    if limit < 1 or limit > 100:
+        raise HTTPException(status_code=422, detail="O limite deve ficar entre 1 e 100.")
+    try:
+        with _get_database_connection() as connection:
+            result = process_pending_ga4_purchase_events(connection, limit=limit)
+        return {"ok": True, **result}
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível processar a fila de compras do GA4 agora.",
+        ) from None
+
+
 @router.post("/internal/billing/asaas-webhook-retry-failed")
 def retry_failed_asaas_webhook_events(
     limit: int = 25,
