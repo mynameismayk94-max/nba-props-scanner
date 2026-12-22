@@ -66,10 +66,6 @@ class GA4PurchaseOutboxTests(unittest.TestCase):
         self.assertIsNone(cursor.calls[0][1][3])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FakeOutboxCursor:
     def __init__(self):
         self.calls = []
@@ -150,3 +146,7 @@ class GA4PurchaseDeliveryTests(unittest.TestCase):
         self.assertNotIn("session_id", params)
         self.assertNotIn("engagement_time_msec", params)
         self.assertGreaterEqual(connection.commit_count, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
