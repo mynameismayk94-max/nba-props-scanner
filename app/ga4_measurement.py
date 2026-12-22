@@ -131,7 +131,9 @@ def process_pending_ga4_purchase_events(connection, limit: int = 25) -> dict[str
                     SET attempts = attempts + 1,
                         next_attempt_at = NOW() + LEAST(
                             INTERVAL '6 hours',
-                            INTERVAL '1 minute' * POWER(2, LEAST(attempts, 8))
+                            INTERVAL '1 minute' * POWER(
+                                2::double precision, LEAST(attempts, 8)::double precision
+                            )
                         ),
                         last_error = %s
                     WHERE id = %s AND status = 'pending'
