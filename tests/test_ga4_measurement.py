@@ -90,9 +90,13 @@ class FakeOutboxCursor:
 class FakeConnection:
     def __init__(self):
         self.cursor_instance = FakeOutboxCursor()
+        self.commit_count = 0
 
     def cursor(self):
         return self.cursor_instance
+
+    def commit(self):
+        self.commit_count += 1
 
 
 class GA4PurchaseDeliveryTests(unittest.TestCase):
@@ -111,6 +115,7 @@ class GA4PurchaseDeliveryTests(unittest.TestCase):
 
         self.assertEqual(result, {"enabled": True, "sent_count": 1, "failed_count": 0})
         self.assertEqual(post.call_count, 1)
+        self.assertGreaterEqual(connection.commit_count, 2)
         kwargs = post.call_args.kwargs
         self.assertEqual(kwargs["params"]["measurement_id"], "G-TEST123")
         self.assertEqual(kwargs["params"]["api_secret"], "test-secret")
@@ -144,3 +149,4 @@ class GA4PurchaseDeliveryTests(unittest.TestCase):
         params = post.call_args.kwargs["json"]["events"][0]["params"]
         self.assertNotIn("session_id", params)
         self.assertNotIn("engagement_time_msec", params)
+        self.assertGreaterEqual(connection.commit_count, 2)
