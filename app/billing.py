@@ -137,25 +137,6 @@ def initialize_billing_tables(connection) -> None:
         )
         cursor.execute(
             """
-            ALTER TABLE app_ga4_purchase_events
-            DROP CONSTRAINT IF EXISTS app_ga4_purchase_events_status_check
-            """
-        )
-        cursor.execute(
-            """
-            ALTER TABLE app_ga4_purchase_events
-            ADD CONSTRAINT app_ga4_purchase_events_status_check
-            CHECK (status IN ('pending', 'processing', 'sent'))
-            """
-        )
-        cursor.execute(
-            """
-            ALTER TABLE app_ga4_purchase_events
-            ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ
-            """
-        )
-        cursor.execute(
-            """
             CREATE INDEX IF NOT EXISTS idx_app_ga4_purchase_events_pending
             ON app_ga4_purchase_events (status, next_attempt_at, locked_until, created_at)
             """
