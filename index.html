@@ -3537,6 +3537,13 @@ if (contextRankingWrap) {
   };
   const getGA4CheckoutContext = () => new Promise(resolve => {
     const context = {};
+    const readClientIdCookie = () => {
+      const entry = document.cookie.split(';').map(value => value.trim())
+        .find(value => value.startsWith('_ga='));
+      if (!entry) return null;
+      const parts = entry.slice(4).split('.');
+      return parts.length >= 4 ? parts.slice(-2).join('.') : null;
+    };
     let remaining = 2;
     let settled = false;
     const finish = () => {
@@ -3549,11 +3556,15 @@ if (contextRankingWrap) {
     };
     const timeout = window.setTimeout(() => {
       if (!settled) {
+        if (!context.analytics_client_id) {
+          context.analytics_client_id = readClientIdCookie();
+        }
         settled = true;
         resolve(context);
       }
     }, 700);
     if (typeof window.gtag !== 'function') {
+      context.analytics_client_id = readClientIdCookie();
       settled = true;
       window.clearTimeout(timeout);
       resolve(context);
