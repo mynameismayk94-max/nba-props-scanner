@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
+import logging
 from typing import Any
 
 from app.ga4_measurement import enqueue_purchase_event
+
+logger = logging.getLogger(__name__)
 
 PLAN_CODE = "nba_props_monthly"
 PLAN_AMOUNT = Decimal("34.90")
@@ -17,6 +20,21 @@ REVOKED_PAYMENT_STATUSES = {
     "AWAITING_CHARGEBACK_REVERSAL",
     "RECEIVED_IN_CASH_UNDONE",
 }
+
+
+def _enqueue_purchase_event_best_effort(cursor, **kwargs) -> bool:
+    """Keep analytics persistence failures from aborting paid-access reconciliation."""
+    cursor.execute("SAVEPOINT ga4_purchase_enqueue")
+    try:
+        return enqueue_purchase_event(cursor, **kwargs)
+    except Exception:
+        cursor.execute("ROLLBACK TO SAVEPOINT ga4_purchase_enqueue")
+        logger.exception(
+            "GA4 purchase enqueue failed; payment reconciliation will continue."
+        )
+        return False
+    finally:
+        cursor.execute("RELEASE SAVEPOINT ga4_purchase_enqueue")
 
 
 def _money(value: Any) -> Decimal | None:
@@ -530,7 +548,7 @@ def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client
         )
         analytics = cursor.fetchone()
         if analytics:
-            enqueue_purchase_event(
+            _enqueue_purchase_event_best_effort(
                 cursor,
                 payment_id=payment_id,
                 user_id=user_id,
