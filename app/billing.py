@@ -48,6 +48,8 @@ def initialize_billing_tables(connection) -> None:
                 status TEXT NOT NULL DEFAULT 'pending',
                 next_due_date DATE,
                 canceled_at TIMESTAMPTZ,
+                analytics_client_id TEXT,
+                analytics_session_id TEXT,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
@@ -106,6 +108,31 @@ def initialize_billing_tables(connection) -> None:
             ON app_payments (subscription_id, due_date)
             """
         )
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS app_ga4_purchase_events (
+                id BIGSERIAL PRIMARY KEY,
+                provider_payment_id TEXT NOT NULL UNIQUE,
+                user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+                client_id TEXT NOT NULL,
+                session_id TEXT,
+                amount NUMERIC(10, 2) NOT NULL CHECK (amount > 0),
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'sent')),
+                attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+                next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                sent_at TIMESTAMPTZ,
+                last_error TEXT
+            )
+            """
+        )
+        cursor.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_app_ga4_purchase_events_pending
+            ON app_ga4_purchase_events (status, next_attempt_at, created_at)
+            """
+        )
 
         cursor.execute(
             """
@@ -119,6 +146,8 @@ def initialize_billing_tables(connection) -> None:
                 external_reference TEXT NOT NULL UNIQUE,
                 status TEXT NOT NULL DEFAULT 'pending',
                 checkout_url TEXT NOT NULL,
+                analytics_client_id TEXT,
+                analytics_session_id TEXT,
                 expires_at TIMESTAMPTZ,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
