@@ -4,6 +4,8 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from app.ga4_measurement import enqueue_purchase_event
+
 PLAN_CODE = "nba_props_monthly"
 PLAN_AMOUNT = Decimal("34.90")
 PAID_PAYMENT_STATUSES = {"CONFIRMED", "RECEIVED"}
@@ -165,7 +167,7 @@ def _ensure_local_subscription(cursor, subscription: dict[str, Any]) -> tuple[in
 
     cursor.execute(
         """
-        SELECT id
+        SELECT id, analytics_client_id, analytics_session_id
         FROM app_billing_checkouts
         WHERE user_id = %s
           AND status IN ('pending', 'paid')
@@ -179,13 +181,15 @@ def _ensure_local_subscription(cursor, subscription: dict[str, Any]) -> tuple[in
     checkouts = cursor.fetchall()
     if len(checkouts) != 1:
         return None
+    checkout_id, analytics_client_id, analytics_session_id = checkouts[0]
 
     cursor.execute(
         """
         INSERT INTO app_subscriptions
             (user_id, provider_subscription_id, plan_code, billing_type,
-             amount, cycle, status, next_due_date)
-        VALUES (%s, %s, %s, %s, %s, 'MONTHLY', %s, %s::date)
+             amount, cycle, status, next_due_date,
+             analytics_client_id, analytics_session_id)
+        VALUES (%s, %s, %s, %s, %s, 'MONTHLY', %s, %s::date, %s, %s)
         ON CONFLICT (provider_subscription_id) DO NOTHING
         RETURNING id
         """,
@@ -197,6 +201,8 @@ def _ensure_local_subscription(cursor, subscription: dict[str, Any]) -> tuple[in
             PLAN_AMOUNT,
             _provider_subscription_status(subscription.get("status")),
             subscription.get("nextDueDate"),
+            analytics_client_id,
+            analytics_session_id,
         ),
     )
     inserted = cursor.fetchone()
@@ -507,6 +513,33 @@ def _sync_payment_event(cursor, event_type: str, payload: dict[str, Any], client
         return "review", False, False
 
     if status in PAID_PAYMENT_STATUSES:
+        cursor.execute(
+            """
+            SELECT s.analytics_client_id, s.analytics_session_id,
+                   (
+                       SELECT COUNT(*)
+                       FROM app_payments previous
+                       WHERE previous.subscription_id = s.id
+                         AND previous.provider_payment_id <> %s
+                         AND previous.status IN ('CONFIRMED', 'RECEIVED')
+                   ) AS previous_paid_count
+            FROM app_subscriptions s
+            WHERE s.id = %s AND s.user_id = %s
+            """,
+            (payment_id, local_subscription_id, user_id),
+        )
+        analytics = cursor.fetchone()
+        if analytics:
+            enqueue_purchase_event(
+                cursor,
+                payment_id=payment_id,
+                user_id=user_id,
+                amount=payment.get("value") or PLAN_AMOUNT,
+                client_id=analytics[0],
+                session_id=analytics[1],
+                is_first_payment=int(analytics[2] or 0) == 0,
+            )
+
         # Anchor the paid period to the actual settlement date when Asaas
         # provides it. For overdue payments, this avoids granting a period
         # that has already elapsed based only on the original due date.
