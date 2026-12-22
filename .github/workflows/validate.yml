@@ -69,6 +69,7 @@ jobs:
               "/auth/verify-email",
               "/auth/password-reset/request",
               "/auth/password-reset/confirm",
+              "/internal/billing/asaas-ga4-purchase-process",
           }
           missing = required - paths
           assert not missing, f"Missing Context routes: {sorted(missing)}"
