@@ -293,6 +293,20 @@ def create_billing_checkout(payload: BillingCheckoutRequest, request: Request):
                 )
                 existing_checkout = cursor.fetchone()
                 if existing_checkout:
+                    cursor.execute(
+                        """
+                        UPDATE app_billing_checkouts
+                        SET analytics_client_id = COALESCE(analytics_client_id, %s),
+                            analytics_session_id = COALESCE(analytics_session_id, %s),
+                            updated_at = NOW()
+                        WHERE provider_checkout_id = %s
+                        """,
+                        (
+                            payload.analytics_client_id,
+                            payload.analytics_session_id,
+                            existing_checkout[0],
+                        ),
+                    )
                     if billing_type == "CREDIT_CARD":
                         client = AsaasClient()
                         checkout_host = (
@@ -1899,7 +1913,9 @@ def retry_failed_asaas_webhook_events(
                 )
                 retried_count = len(cursor.fetchall())
             result = process_pending_webhook_events(connection, limit=limit)
-        return {"ok": True, "retried_count": retried_count, **result}
+        with _get_database_connection() as connection:
+            ga4_result = process_pending_ga4_purchase_events(connection, limit=limit)
+        return {"ok": True, "retried_count": retried_count, **result, "ga4": ga4_result}
     except Exception:
         raise HTTPException(
             status_code=503,
