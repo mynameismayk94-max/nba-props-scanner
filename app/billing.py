@@ -125,9 +125,10 @@ def initialize_billing_tables(connection) -> None:
                 session_id TEXT,
                 amount NUMERIC(10, 2) NOT NULL CHECK (amount > 0),
                 status TEXT NOT NULL DEFAULT 'pending'
-                    CHECK (status IN ('pending', 'sent')),
+                    CHECK (status IN ('pending', 'processing', 'sent')),
                 attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
                 next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                locked_until TIMESTAMPTZ,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 sent_at TIMESTAMPTZ,
                 last_error TEXT
@@ -136,8 +137,27 @@ def initialize_billing_tables(connection) -> None:
         )
         cursor.execute(
             """
+            ALTER TABLE app_ga4_purchase_events
+            DROP CONSTRAINT IF EXISTS app_ga4_purchase_events_status_check
+            """
+        )
+        cursor.execute(
+            """
+            ALTER TABLE app_ga4_purchase_events
+            ADD CONSTRAINT app_ga4_purchase_events_status_check
+            CHECK (status IN ('pending', 'processing', 'sent'))
+            """
+        )
+        cursor.execute(
+            """
+            ALTER TABLE app_ga4_purchase_events
+            ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ
+            """
+        )
+        cursor.execute(
+            """
             CREATE INDEX IF NOT EXISTS idx_app_ga4_purchase_events_pending
-            ON app_ga4_purchase_events (status, next_attempt_at, created_at)
+            ON app_ga4_purchase_events (status, next_attempt_at, locked_until, created_at)
             """
         )
 
