@@ -14,6 +14,7 @@ import requests
 
 logger = logging.getLogger(__name__)
 GA4_COLLECT_URL = "https://www.google-analytics.com/mp/collect"
+PROCESSING_LEASE_SECONDS = 120
 
 
 def enqueue_purchase_event(
@@ -36,8 +37,6 @@ def enqueue_purchase_event(
     except (InvalidOperation, TypeError, ValueError):
         return False
 
-    # A missing browser identifier must not silently become PII. Such a payment
-    # remains recorded by billing, but is not sent to GA4 until identifiers exist.
     if not client_id:
         logger.warning("GA4 purchase skipped: no client_id for confirmed payment.")
         return False
@@ -60,8 +59,35 @@ def enqueue_purchase_event(
     return cursor.rowcount == 1
 
 
+def _purchase_payload(payment_id, client_id, session_id, amount):
+    value = float(amount)
+    params = {
+        "transaction_id": str(payment_id),
+        "value": value,
+        "currency": "BRL",
+        "items": [{
+            "item_id": "nba_props_monthly",
+            "item_name": "NBA Props Analytics - Plano mensal",
+            "price": value,
+            "quantity": 1,
+        }],
+    }
+    if session_id:
+        params["session_id"] = int(session_id) if str(session_id).isdigit() else str(session_id)
+        params["engagement_time_msec"] = 1
+    return {
+        "client_id": str(client_id),
+        "events": [{"name": "purchase", "params": params}],
+    }
+
+
 def process_pending_ga4_purchase_events(connection, limit: int = 25) -> dict[str, int | bool]:
-    """Send a bounded batch. Call only after the billing transaction has committed."""
+    """Claim rows in a short transaction, then perform HTTP without DB locks.
+
+    A lease makes abandoned claims recoverable after a process crash. Delivery is
+    at-least-once: a crash after Google's acceptance but before marking 'sent'
+    can cause a retry, so transaction_id is kept stable for reconciliation.
+    """
     measurement_id = os.getenv("GA4_MEASUREMENT_ID", "").strip()
     api_secret = os.getenv("GA4_API_SECRET", "").strip()
     if not measurement_id or not api_secret:
@@ -70,13 +96,18 @@ def process_pending_ga4_purchase_events(connection, limit: int = 25) -> dict[str
     limit = max(1, min(int(limit), 100))
     sent_count = 0
     failed_count = 0
+
+    # Claim and commit before any network request. SKIP LOCKED lets concurrent
+    # workers claim disjoint rows; expired processing leases recover abandoned work.
     with connection.cursor() as cursor:
         cursor.execute(
             """
             SELECT id, provider_payment_id, client_id, session_id, amount
             FROM app_ga4_purchase_events
-            WHERE status = 'pending'
-              AND next_attempt_at <= NOW()
+            WHERE (
+                (status = 'pending' AND next_attempt_at <= NOW())
+                OR (status = 'processing' AND locked_until <= NOW())
+            )
             ORDER BY created_at, id
             LIMIT %s
             FOR UPDATE SKIP LOCKED
@@ -84,62 +115,67 @@ def process_pending_ga4_purchase_events(connection, limit: int = 25) -> dict[str
             (limit,),
         )
         rows = cursor.fetchall()
+        if rows:
+            event_ids = [row[0] for row in rows]
+            cursor.execute(
+                """
+                UPDATE app_ga4_purchase_events
+                SET status = 'processing',
+                    locked_until = NOW() + (%s * INTERVAL '1 second')
+                WHERE id = ANY(%s)
+                """,
+                (PROCESSING_LEASE_SECONDS, event_ids),
+            )
+    if rows:
+        connection.commit()
 
-        for event_id, payment_id, client_id, session_id, amount in rows:
-            params = {
-                "transaction_id": str(payment_id),
-                "value": float(amount),
-                "currency": "BRL",
-                "items": [{
-                    "item_id": "nba_props_monthly",
-                    "item_name": "NBA Props Analytics - Plano mensal",
-                    "price": float(amount),
-                    "quantity": 1,
-                }],
-            }
-            if session_id:
-                params["session_id"] = int(session_id) if str(session_id).isdigit() else str(session_id)
-                params["engagement_time_msec"] = 1
+    # Network I/O is deliberately outside the claim transaction and row locks.
+    for event_id, payment_id, client_id, session_id, amount in rows:
+        try:
+            response = requests.post(
+                GA4_COLLECT_URL,
+                params={"measurement_id": measurement_id, "api_secret": api_secret},
+                json=_purchase_payload(payment_id, client_id, session_id, amount),
+                timeout=8,
+            )
+            if not 200 <= response.status_code < 300:
+                raise RuntimeError(f"GA4 HTTP {response.status_code}")
 
-            try:
-                response = requests.post(
-                    GA4_COLLECT_URL,
-                    params={"measurement_id": measurement_id, "api_secret": api_secret},
-                    json={
-                        "client_id": str(client_id),
-                        "events": [{"name": "purchase", "params": params}],
-                    },
-                    timeout=8,
-                )
-                if 200 <= response.status_code < 300:
-                    cursor.execute(
-                        """
-                        UPDATE app_ga4_purchase_events
-                        SET status = 'sent', sent_at = NOW(),
-                            attempts = attempts + 1, last_error = NULL
-                        WHERE id = %s AND status = 'pending'
-                        """,
-                        (event_id,),
-                    )
-                    sent_count += 1
-                else:
-                    raise RuntimeError(f"GA4 HTTP {response.status_code}")
-            except Exception as exc:
+            with connection.cursor() as cursor:
                 cursor.execute(
                     """
                     UPDATE app_ga4_purchase_events
-                    SET attempts = attempts + 1,
+                    SET status = 'sent', sent_at = NOW(),
+                        attempts = attempts + 1, last_error = NULL,
+                        locked_until = NULL
+                    WHERE id = %s AND status = 'processing'
+                    """,
+                    (event_id,),
+                )
+            connection.commit()
+            sent_count += 1
+        except Exception as exc:
+            # Never persist exception text: HTTP client errors can include the
+            # Measurement Protocol URL, whose query string contains api_secret.
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE app_ga4_purchase_events
+                    SET status = 'pending',
+                        attempts = attempts + 1,
                         next_attempt_at = NOW() + LEAST(
                             INTERVAL '6 hours',
                             INTERVAL '1 minute' * POWER(
                                 2::double precision, LEAST(attempts, 8)::double precision
                             )
                         ),
+                        locked_until = NULL,
                         last_error = %s
-                    WHERE id = %s AND status = 'pending'
+                    WHERE id = %s AND status = 'processing'
                     """,
                     (f"{type(exc).__name__}: GA4 delivery failed", event_id),
                 )
-                failed_count += 1
+            connection.commit()
+            failed_count += 1
 
     return {"enabled": True, "sent_count": sent_count, "failed_count": failed_count}
