@@ -19,6 +19,7 @@ from app.asaas_client import (
 )
 from app.asaas_webhook_processor import process_pending_webhook_events
 from app.asaas_reconciliation import reconcile_asaas_event, reconcile_authenticated_payment
+from app.ga4_measurement import process_pending_ga4_purchase_events
 from app.trial import get_trial_status
 
 router = APIRouter()
@@ -48,12 +49,22 @@ def _process_asaas_webhooks_background() -> None:
     try:
         with _get_database_connection() as connection:
             result = process_pending_webhook_events(connection, limit=25)
+        # The webhook reconciliation transaction is committed before the GA4
+        # outbox is sent, so analytics failures cannot roll back paid access.
+        with _get_database_connection() as connection:
+            ga4_result = process_pending_ga4_purchase_events(connection, limit=25)
         import logging
         logging.getLogger(__name__).info(
             "Asaas webhook batch completed: processed=%s review=%s failed=%s",
             result.get("processed_count", 0),
             result.get("review_count", 0),
             result.get("failed_count", 0),
+        )
+        logging.getLogger(__name__).info(
+            "GA4 purchase batch completed: sent=%s failed=%s enabled=%s",
+            ga4_result.get("sent_count", 0),
+            ga4_result.get("failed_count", 0),
+            ga4_result.get("enabled", False),
         )
     except Exception:
         import logging
@@ -189,6 +200,12 @@ async def receive_asaas_webhook(request: Request, background_tasks: BackgroundTa
 
 class BillingCheckoutRequest(BaseModel):
     billing_type: str = Field(pattern="^(CREDIT_CARD|BOLETO)$")
+    analytics_client_id: str | None = Field(
+        default=None, max_length=128, pattern=r"^[A-Za-z0-9._-]+$"
+    )
+    analytics_session_id: str | None = Field(
+        default=None, max_length=64, pattern=r"^[0-9]+$"
+    )
 
 
 PLAN_CODE = "nba_props_monthly"
@@ -349,10 +366,14 @@ def create_billing_checkout(payload: BillingCheckoutRequest, request: Request):
                         """
                         INSERT INTO app_billing_checkouts
                             (user_id, provider_checkout_id, external_reference,
-                             status, checkout_url)
-                        VALUES (%s, %s, %s, 'pending', %s)
+                             status, checkout_url, analytics_client_id,
+                             analytics_session_id)
+                        VALUES (%s, %s, %s, 'pending', %s, %s, %s)
                         """,
-                        (user_id, checkout["id"], external_reference, checkout_url),
+                        (
+                            user_id, checkout["id"], external_reference, checkout_url,
+                            payload.analytics_client_id, payload.analytics_session_id,
+                        ),
                     )
                     return {
                         "ok": True,
@@ -367,11 +388,15 @@ def create_billing_checkout(payload: BillingCheckoutRequest, request: Request):
                 cursor.execute(
                     """
                     INSERT INTO app_subscriptions
-                        (user_id, plan_code, billing_type, amount, cycle, status, next_due_date)
-                    VALUES (%s, %s, 'BOLETO', %s, 'MONTHLY', 'pending', %s)
+                        (user_id, plan_code, billing_type, amount, cycle, status, next_due_date,
+                         analytics_client_id, analytics_session_id)
+                    VALUES (%s, %s, 'BOLETO', %s, 'MONTHLY', 'pending', %s, %s, %s)
                     RETURNING id
                     """,
-                    (user_id, PLAN_CODE, PLAN_AMOUNT, next_due_date),
+                    (
+                        user_id, PLAN_CODE, PLAN_AMOUNT, next_due_date,
+                        payload.analytics_client_id, payload.analytics_session_id,
+                    ),
                 )
                 local_subscription_id = cursor.fetchone()[0]
                 try:
@@ -1830,7 +1855,9 @@ def process_asaas_webhook_queue(
     try:
         with _get_database_connection() as connection:
             result = process_pending_webhook_events(connection, limit=limit)
-        return result
+        with _get_database_connection() as connection:
+            ga4_result = process_pending_ga4_purchase_events(connection, limit=limit)
+        return {**result, "ga4": ga4_result}
     except Exception:
         raise HTTPException(
             status_code=503,
