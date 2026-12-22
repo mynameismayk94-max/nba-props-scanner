@@ -61,6 +61,13 @@ def initialize_billing_tables(connection) -> None:
             ON app_subscriptions (user_id, status)
             """
         )
+        cursor.execute(
+            """
+            ALTER TABLE app_subscriptions
+            ADD COLUMN IF NOT EXISTS analytics_client_id TEXT,
+            ADD COLUMN IF NOT EXISTS analytics_session_id TEXT
+            """
+        )
 
         cursor.execute(
             """
@@ -158,6 +165,13 @@ def initialize_billing_tables(connection) -> None:
             """
             CREATE INDEX IF NOT EXISTS idx_app_billing_checkouts_user_status
             ON app_billing_checkouts (user_id, status, created_at DESC)
+            """
+        )
+        cursor.execute(
+            """
+            ALTER TABLE app_billing_checkouts
+            ADD COLUMN IF NOT EXISTS analytics_client_id TEXT,
+            ADD COLUMN IF NOT EXISTS analytics_session_id TEXT
             """
         )
 
