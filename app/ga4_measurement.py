@@ -138,7 +138,7 @@ def process_pending_ga4_purchase_events(connection, limit: int = 25) -> dict[str
                         last_error = %s
                     WHERE id = %s AND status = 'pending'
                     """,
-                    (str(exc)[:500], event_id),
+                    (f"{type(exc).__name__}: GA4 delivery failed", event_id),
                 )
                 failed_count += 1
 
