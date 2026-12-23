@@ -1298,6 +1298,51 @@ GAMELOG_URL = (
     "basketball/nba/athletes/{athlete}/gamelog"
 )
 
+# Datas de partidas devem respeitar o fuso local da arena, não o dia UTC.
+NBA_TEAM_TIMEZONES = {
+    "ATL": "America/New_York", "BOS": "America/New_York",
+    "BKN": "America/New_York", "CHA": "America/New_York",
+    "CHI": "America/Chicago", "CLE": "America/New_York",
+    "DET": "America/New_York", "IND": "America/Indiana/Indianapolis",
+    "MIA": "America/New_York", "MIL": "America/Chicago",
+    "NYK": "America/New_York", "ORL": "America/New_York",
+    "PHI": "America/New_York", "TOR": "America/Toronto",
+    "WAS": "America/New_York",
+    "DAL": "America/Chicago", "HOU": "America/Chicago",
+    "MEM": "America/Chicago", "MIN": "America/Chicago",
+    "NOP": "America/Chicago", "OKC": "America/Chicago",
+    "SAS": "America/Chicago",
+    "DEN": "America/Denver", "UTA": "America/Denver",
+    "PHX": "America/Phoenix",
+    "GSW": "America/Los_Angeles", "LAC": "America/Los_Angeles",
+    "LAL": "America/Los_Angeles", "POR": "America/Los_Angeles",
+    "SAC": "America/Los_Angeles",
+}
+
+
+def normalize_espn_game_date(raw_date, team_abbr=None):
+    """Converte timestamp ESPN para a data civil local da arena."""
+    if raw_date is None:
+        return None
+    if isinstance(raw_date, dict):
+        raw_date = raw_date.get("date") or raw_date.get("value")
+    value = str(raw_date).strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return value
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            return parsed.date().isoformat()
+        timezone_name = NBA_TEAM_TIMEZONES.get(
+            str(team_abbr or "").strip().upper(),
+            "America/New_York",
+        )
+        return parsed.astimezone(ZoneInfo(timezone_name)).date().isoformat()
+    except (TypeError, ValueError, OverflowError):
+        return value[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", value) else None
+
+
+
 
 SUMMARY_URL = (
     "https://site.api.espn.com/apis/site/v2/sports/"
@@ -3246,9 +3291,10 @@ def get_players_for_date(
 
 
 @lru_cache(maxsize=200)
-def get_athlete_logs(
+def _get_athlete_logs_cached(
     athlete_id: str,
-    year: int
+    year: int,
+    cache_bucket: int
 ) -> tuple:
 
     gamelog_request_started = time.perf_counter()
@@ -3317,30 +3363,26 @@ def get_athlete_logs(
                 {}
             )
 
-            game_date = (
+            team_abbr = (
+                metadata.get("team") or {}
+            ).get("abbreviation")
+            opponent_abbr = (
+                metadata.get("opponent") or {}
+            ).get("abbreviation")
+            raw_game_date = (
                 metadata.get("gameDate")
                 or metadata.get("date")
             )
+            game_date = normalize_espn_game_date(raw_game_date, team_abbr)
 
             if not game_date:
-                continue
-
-            game_date = str(
-                game_date
-            )[:10]
-
-            if len(game_date) != 10:
                 continue
 
             games[event_id] = {
                 "event_id": event_id,
                 "date": game_date,
-                "team": (
-                    metadata.get("team") or {}
-                ).get("abbreviation"),
-                "opponent": (
-                    metadata.get("opponent") or {}
-                ).get("abbreviation"),
+                "team": team_abbr,
+                "opponent": opponent_abbr,
                 "home_away": (
                     str(metadata.get("homeAway") or "").strip().lower()
                     if str(metadata.get("homeAway") or "").strip().lower() in {"home", "away"}
@@ -3379,20 +3421,34 @@ def get_athlete_logs(
                 team_abbr.upper(),
                 year
             )
-            venue_by_event = {
-                str(team_game.get("game_id")): team_game.get("home_away")
+            schedule_by_event = {
+                str(team_game.get("game_id")): team_game
                 for team_game in team_schedule
-                if team_game.get("home_away") in {"home", "away"}
+                if team_game.get("game_id")
             }
 
             for game in games.values():
-                if (
-                    game.get("team", "").upper() == team_abbr.upper()
-                    and not game.get("home_away")
-                ):
-                    game["home_away"] = venue_by_event.get(
-                        str(game.get("event_id"))
+                if game.get("team", "").upper() != team_abbr.upper():
+                    continue
+                scheduled_game = schedule_by_event.get(str(game.get("event_id")))
+                if not scheduled_game:
+                    continue
+                scheduled_home_away = scheduled_game.get("home_away")
+                if not game.get("home_away") and scheduled_home_away in {"home", "away"}:
+                    game["home_away"] = scheduled_home_away
+                scheduled_date = scheduled_game.get("date")
+                if scheduled_date:
+                    venue_team_abbr = (
+                        game.get("team")
+                        if scheduled_home_away == "home"
+                        else game.get("opponent")
                     )
+                    normalized_date = normalize_espn_game_date(
+                        scheduled_date,
+                        venue_team_abbr,
+                    )
+                    if normalized_date:
+                        game["date"] = normalized_date
         except Exception as error:
             logger.warning(
                 "Não foi possível completar mando do game log para %s/%s: %s",
@@ -3408,6 +3464,12 @@ def get_athlete_logs(
     )
 
     return tuple(ordered)
+
+
+def get_athlete_logs(athlete_id: str, year: int) -> tuple:
+    """Atualiza o histórico em intervalos de cinco minutos."""
+    cache_bucket = int(time.time() // 300)
+    return _get_athlete_logs_cached(str(athlete_id), int(year), cache_bucket)
 
 
 def normalize_diagnostic_player_name(name):
@@ -3922,9 +3984,10 @@ def extract_player_game_from_summary(
 
 
 @lru_cache(maxsize=60)
-def get_team_regular_season_schedule(
+def _get_team_regular_season_schedule_cached(
     team_abbr: str,
-    year: int
+    year: int,
+    cache_bucket: int
 ) -> tuple:
 
     schedule = request_json(
@@ -3942,6 +4005,14 @@ def get_team_regular_season_schedule(
     return tuple(games)
 
 
+def get_team_regular_season_schedule(team_abbr: str, year: int) -> tuple:
+    """Atualiza a agenda concluída em intervalos de cinco minutos."""
+    cache_bucket = int(time.time() // 300)
+    return _get_team_regular_season_schedule_cached(
+        str(team_abbr).upper(),
+        int(year),
+        cache_bucket,
+    )
 
 
 def _extract_team_players_from_summary(summary, team_abbr):
