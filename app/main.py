@@ -1328,7 +1328,7 @@ def normalize_espn_game_date(raw_date, team_abbr=None):
     if isinstance(raw_date, dict):
         raw_date = raw_date.get("date") or raw_date.get("value")
     value = str(raw_date).strip()
-    if re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", value):
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
         return value
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -1340,7 +1340,7 @@ def normalize_espn_game_date(raw_date, team_abbr=None):
         )
         return parsed.astimezone(ZoneInfo(timezone_name)).date().isoformat()
     except (TypeError, ValueError, OverflowError):
-        return value[:10] if re.match(r"^\\d{4}-\\d{2}-\\d{2}", value) else None
+        return value[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", value) else None
 
 
 
