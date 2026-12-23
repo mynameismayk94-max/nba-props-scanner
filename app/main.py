@@ -3430,20 +3430,36 @@ def _get_athlete_logs_cached(
                 team_abbr.upper(),
                 year
             )
-            venue_by_event = {
-                str(team_game.get("game_id")): team_game.get("home_away")
+            schedule_by_event = {
+                str(team_game.get("game_id")): team_game
                 for team_game in team_schedule
-                if team_game.get("home_away") in {"home", "away"}
+                if team_game.get("game_id")
             }
 
             for game in games.values():
-                if (
-                    game.get("team", "").upper() == team_abbr.upper()
-                    and not game.get("home_away")
-                ):
-                    game["home_away"] = venue_by_event.get(
-                        str(game.get("event_id"))
+                if game.get("team", "").upper() != team_abbr.upper():
+                    continue
+                scheduled_game = schedule_by_event.get(
+                    str(game.get("event_id"))
+                )
+                if not scheduled_game:
+                    continue
+                scheduled_home_away = scheduled_game.get("home_away")
+                if not game.get("home_away") and scheduled_home_away in {"home", "away"}:
+                    game["home_away"] = scheduled_home_away
+                scheduled_date = scheduled_game.get("date")
+                if scheduled_date:
+                    venue_team_abbr = (
+                        game.get("team")
+                        if scheduled_home_away == "home"
+                        else game.get("opponent")
                     )
+                    normalized_date = normalize_espn_game_date(
+                        scheduled_date,
+                        venue_team_abbr,
+                    )
+                    if normalized_date:
+                        game["date"] = normalized_date
         except Exception as error:
             logger.warning(
                 "Não foi possível completar mando do game log para %s/%s: %s",
