@@ -3366,13 +3366,26 @@ def _get_athlete_logs_cached(
             team_abbr = (
                 metadata.get("team") or {}
             ).get("abbreviation")
+            opponent_abbr = (
+                metadata.get("opponent") or {}
+            ).get("abbreviation")
+            home_away = str(
+                metadata.get("homeAway") or ""
+            ).strip().lower()
+            if home_away not in {"home", "away"}:
+                home_away = None
+            venue_team_abbr = (
+                opponent_abbr
+                if home_away == "away" and opponent_abbr
+                else team_abbr
+            )
             raw_game_date = (
                 metadata.get("gameDate")
                 or metadata.get("date")
             )
             game_date = normalize_espn_game_date(
                 raw_game_date,
-                team_abbr,
+                venue_team_abbr,
             )
 
             if not game_date:
@@ -3382,14 +3395,8 @@ def _get_athlete_logs_cached(
                 "event_id": event_id,
                 "date": game_date,
                 "team": team_abbr,
-                "opponent": (
-                    metadata.get("opponent") or {}
-                ).get("abbreviation"),
-                "home_away": (
-                    str(metadata.get("homeAway") or "").strip().lower()
-                    if str(metadata.get("homeAway") or "").strip().lower() in {"home", "away"}
-                    else None
-                ),
+                "opponent": opponent_abbr,
+                "home_away": home_away,
                 "minutes": parse_minutes(
                     stats[0]
                 ),
