@@ -3999,9 +3999,10 @@ def extract_player_game_from_summary(
 
 
 @lru_cache(maxsize=60)
-def get_team_regular_season_schedule(
+def _get_team_regular_season_schedule_cached(
     team_abbr: str,
-    year: int
+    year: int,
+    cache_bucket: int
 ) -> tuple:
 
     schedule = request_json(
@@ -4019,6 +4020,16 @@ def get_team_regular_season_schedule(
     return tuple(games)
 
 
+
+
+def get_team_regular_season_schedule(team_abbr: str, year: int) -> tuple:
+    """Atualiza a agenda concluída em intervalos de cinco minutos."""
+    cache_bucket = int(time.time() // 300)
+    return _get_team_regular_season_schedule_cached(
+        str(team_abbr).upper(),
+        int(year),
+        cache_bucket,
+    )
 
 
 def _extract_team_players_from_summary(summary, team_abbr):
