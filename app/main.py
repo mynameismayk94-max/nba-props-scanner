@@ -1271,9 +1271,9 @@ def customer_password_reset_confirm(payload: AuthPasswordReset, request: Request
 
 
 
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 NBA Props Scanner"
-}
+# Teste isolado: deixa o requests usar seu User-Agent padrão.
+# A ESPN pode bloquear identificações personalizadas de clientes automatizados.
+HEADERS = {}
 
 
 SCOREBOARD_URL = (
