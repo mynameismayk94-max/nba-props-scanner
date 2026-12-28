@@ -2848,7 +2848,23 @@ def fetch_team_schedule_cached(
     )
     completed_games = []
     for event in data.get("events", []):
-        event_date = (event.get("date") or "")[:10]
+        raw_event_date = event.get("date") or ""
+        try:
+            event_datetime = datetime.fromisoformat(
+                raw_event_date.replace("Z", "+00:00")
+            )
+            # A data do jogo deve seguir o fuso da NBA (Eastern Time),
+            # não a data UTC, que pode avançar para o dia seguinte.
+            event_date = event_datetime.astimezone(
+                ZoneInfo("America/New_York")
+            ).date().isoformat()
+        except (ValueError, TypeError):
+            logger.warning(
+                "Data inválida no calendário ESPN para %s: %s",
+                team_abbr,
+                raw_event_date
+            )
+            continue
         competitions = event.get("competitions") or []
         if not event_date or not competitions:
             continue
