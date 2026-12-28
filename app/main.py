@@ -1271,9 +1271,9 @@ def customer_password_reset_confirm(payload: AuthPasswordReset, request: Request
 
 
 
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 NBA Props Scanner"
-}
+# Teste isolado: deixa o requests usar seu User-Agent padrão.
+# A ESPN pode bloquear identificações personalizadas de clientes automatizados.
+HEADERS = {}
 
 
 SCOREBOARD_URL = (
@@ -4187,13 +4187,14 @@ def build_shared_boxscore_context(
         return team, games[:10]
 
     with ThreadPoolExecutor(max_workers=6) as executor:
-        futures = [
-            executor.submit(fetch_team_games, team)
+        futures = {
+            executor.submit(fetch_team_games, team): team
             for team in sorted(teams)
-        ]
+        }
         for future in as_completed(futures):
+            team = futures[future]
             try:
-                team, games = future.result()
+                _returned_team, games = future.result()
                 team_games[team] = games
             except Exception as error:
                 schedule_errors += 1
@@ -4385,13 +4386,14 @@ def build_shared_boxscore_context(
 
     if fallback_players:
         with ThreadPoolExecutor(max_workers=4) as executor:
-            futures = [
-                executor.submit(fetch_fallback, player)
+            futures = {
+                executor.submit(fetch_fallback, player): player
                 for player in fallback_players
-            ]
+            }
             for future in as_completed(futures):
+                player = futures[future]
                 try:
-                    player, logs = future.result()
+                    _returned_player, logs = future.result()
                     player_logs[str(player["id"])] = list(logs)
                 except Exception as error:
                     fallback_errors += 1
