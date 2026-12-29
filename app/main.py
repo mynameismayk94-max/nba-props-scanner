@@ -1424,9 +1424,23 @@ _ESPN_REQUEST_SEMAPHORE = threading.BoundedSemaphore(16)
 
 
 def _cache_metrics(cache):
-    """Retorna métricas simples do cache para observabilidade de performance."""
-    info = cache.cache_info()
-    return {"hits": info.hits, "misses": info.misses, "currsize": info.currsize}
+    """Retorna métricas do cache LRU legado ou do cache explícito de agendas."""
+    cache_info = getattr(cache, "cache_info", None)
+    if callable(cache_info):
+        info = cache_info()
+        return {"hits": info.hits, "misses": info.misses, "currsize": info.currsize}
+
+    # fetch_team_schedule_cached usa dicionários protegidos por lock, não lru_cache.
+    # Mantém o formato do log sem interromper a rota /games.
+    if cache is fetch_team_schedule_cached:
+        with _TEAM_SCHEDULE_STALE_CACHE_LOCK:
+            return {
+                "hits": 0,
+                "misses": 0,
+                "currsize": len(_TEAM_SCHEDULE_STALE_CACHE),
+            }
+
+    return {"hits": 0, "misses": 0, "currsize": 0}
 
 
 def get_http_session():
