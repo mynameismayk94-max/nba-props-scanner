@@ -1954,7 +1954,7 @@ async function requisicao(caminho){
   // O Render Free pode levar alguns instantes para acordar após inatividade.
   // Repetimos apenas falhas transitórias de conexão/gateway, sem repetir
   // respostas funcionais como 401, 402, 404 ou erros de validação.
-  const retryDelays = [1500, 2500, 4000, 5000, 5000, 5000, 5000];
+  const retryDelays = [1500, 2500, 4000, 5000, 5000, 5000, 5000, 5000, 5000, 5000];
   for(let attempt = 0; ; attempt++){
     let resposta;
     try {
