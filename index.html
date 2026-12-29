@@ -2089,12 +2089,18 @@ async function carregarJogos(){
 
     const teamColor = abbr => teamColors[abbr] || '#9CA3AF';
     const renderTeamIdentity = (team, abbr, color) => {
-      const rawLogo = typeof team?.logo === 'string' && /^https:\/\//i.test(team.logo)
-        ? escapeHtml(team.logo)
+      // A ESPN pode retornar URLs HTTPS, HTTP ou protocol-relative.
+      // Normaliza para HTTPS antes de renderizar, sem descartar logos válidos.
+      const logoUrl = typeof team?.logo === 'string' ? team.logo.trim() : '';
+      const normalizedLogo = logoUrl.startsWith('//')
+        ? 'https:' + logoUrl
+        : logoUrl.replace(/^http:\/\//i, 'https://');
+      const rawLogo = /^https:\/\//i.test(normalizedLogo)
+        ? escapeHtml(normalizedLogo)
         : '';
       const logoBox = rawLogo
         ? '<span class="game-team-logo-box" style="--team-color:' + color + '"><img src="' + rawLogo +
-          '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.remove()"></span>'
+          '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'"></span>'
         : '';
       return '<div class="game-team-identity">' + logoBox +
         '<span class="game-team-abbr" style="--team-color:' + color + '">' + abbr + '</span></div>';
