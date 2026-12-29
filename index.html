@@ -1951,11 +1951,31 @@ async function consultarAnaliseIndividual() {
 }
 
 async function requisicao(caminho){
-  const resposta = await fetch(caminho, {credentials: 'same-origin'});
-  if(!resposta.ok){
-    throw new Error('Erro HTTP ' + resposta.status);
+  // O Render Free pode levar alguns instantes para acordar após inatividade.
+  // Repetimos apenas falhas transitórias de conexão/gateway, sem repetir
+  // respostas funcionais como 401, 402, 404 ou erros de validação.
+  const retryDelays = [1500, 2500, 4000, 5000, 5000, 5000, 5000];
+  for(let attempt = 0; ; attempt++){
+    let resposta;
+    try {
+      resposta = await fetch(caminho, {credentials: 'same-origin'});
+    } catch(error) {
+      if(attempt >= retryDelays.length) {
+        throw new Error('Não foi possível conectar ao servidor. Tente novamente em instantes.');
+      }
+      await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]));
+      continue;
+    }
+    if(!resposta.ok){
+      const retryable = [502, 503, 504].includes(resposta.status);
+      if(retryable && attempt < retryDelays.length){
+        await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]));
+        continue;
+      }
+      throw new Error('Erro HTTP ' + resposta.status);
+    }
+    return await resposta.json();
   }
-  return await resposta.json();
 }
 
 function numero(valor, casas=2){
