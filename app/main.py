@@ -2935,6 +2935,13 @@ def fetch_team_schedule_cached(
             completed_games.append((event_date, result))
         completed_games.sort(key=lambda item: item[0])
         schedule = tuple(completed_games)
+        if not schedule:
+            with _TEAM_SCHEDULE_STALE_CACHE_LOCK:
+                previous = _TEAM_SCHEDULE_STALE_CACHE.get(cache_key)
+            if previous is not None and previous[1]:
+                raise ValueError(
+                    "agenda ESPN sem jogos concluídos; preservando histórico anterior"
+                )
         # Só substitui o fallback por uma resposta válida recém-obtida.
         with _TEAM_SCHEDULE_STALE_CACHE_LOCK:
             _TEAM_SCHEDULE_STALE_CACHE[cache_key] = (time.time(), schedule)
