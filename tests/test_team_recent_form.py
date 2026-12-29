@@ -16,7 +16,8 @@ def make_event(game_date, team_abbr, won, completed=True):
         "score": "95" if won else "110",
     }
     return {
-        "date": f"{game_date}T00:00Z",
+        # Use midday UTC so the fixture keeps the intended Eastern calendar date.
+        "date": f"{game_date}T12:00Z",
         "status": {"type": {"completed": completed}},
         "competitions": [{
             "status": {"type": {"completed": completed}},
