@@ -1,0 +1,73 @@
+name: Teste controlado — apuração assists staging (28/12/2026)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-staging-assists-2026-12-28
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/fix/team-recent-history-resilience'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Apurar somente assists de 28/12/2026 no staging
+        env:
+          STAGING_ADMIN_API_KEY: ${{ secrets.STAGING_ADMIN_API_KEY }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${STAGING_ADMIN_API_KEY:-}" ]; then
+            echo "::error::Secret STAGING_ADMIN_API_KEY não configurado."
+            exit 1
+          fi
+
+          API_BASE="https://nba-props-scanner-staging.onrender.com"
+          TARGET_DATE="2026-12-28"
+          MARKET="assists"
+
+          echo "Ambiente: staging"
+          echo "Data: ${TARGET_DATE}"
+          echo "Mercado: ${MARKET}"
+          echo "Endpoint: /collect-results (sem refresh-audit e sem histórico amplo)"
+
+          RESPONSE="$(curl --fail --show-error --silent \
+            --retry 2 \
+            --retry-delay 5 \
+            --retry-all-errors \
+            --max-time 1800 \
+            --header "X-Admin-Key: ${STAGING_ADMIN_API_KEY}" \
+            "${API_BASE}/collect-results?date=${TARGET_DATE}&market=${MARKET}")"
+
+          echo "$RESPONSE"
+
+          python3 - "$RESPONSE" <<'PY'
+          import json
+          import sys
+
+          try:
+              payload = json.loads(sys.argv[1])
+          except Exception as error:
+              print(f"::error::Resposta inválida da Auditoria: {error}")
+              sys.exit(1)
+
+          print("Resumo da apuração:")
+          for key in (
+              "status",
+              "date",
+              "market",
+              "results_saved_this_run",
+              "operational_results_saved",
+              "audit_results_saved",
+              "operational_pending",
+              "audit_pending",
+              "pending",
+          ):
+              if key in payload:
+                  print(f"{key}: {payload[key]}")
+          PY
