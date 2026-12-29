@@ -2856,6 +2856,8 @@ def fetch_team_schedule_cached(
             TEAM_SCHEDULE_URL.format(team=espn_team_slug(team_abbr)),
             {"season": season}
         )
+        if not isinstance(data, dict) or not isinstance(data.get("events"), list) or not data["events"]:
+            raise ValueError("agenda ESPN vazia ou em formato inválido")
         completed_games = []
         for event in data.get("events", []):
             raw_event_date = event.get("date") or ""
