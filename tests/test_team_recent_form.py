@@ -26,11 +26,16 @@ def make_event(game_date, team_abbr, won, completed=True):
 
 
 class TeamRecentFormTests(unittest.TestCase):
+    def _clear_schedule_cache(self):
+        with main._TEAM_SCHEDULE_STALE_CACHE_LOCK:
+            main._TEAM_SCHEDULE_STALE_CACHE.clear()
+            main._TEAM_SCHEDULE_FAILURE_CACHE.clear()
+
     def setUp(self):
-        main.fetch_team_schedule_cached.cache_clear()
+        self._clear_schedule_cache()
 
     def tearDown(self):
-        main.fetch_team_schedule_cached.cache_clear()
+        self._clear_schedule_cache()
 
     @patch("app.main.request_json")
     def test_returns_last_five_completed_games_before_selected_date(self, request):
