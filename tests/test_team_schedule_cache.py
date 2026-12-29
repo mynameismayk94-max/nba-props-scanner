@@ -1,3 +1,4 @@
+import time
 import unittest
 from unittest.mock import patch
 
@@ -8,13 +9,11 @@ from app import main
 
 class TeamScheduleStaleCacheTests(unittest.TestCase):
     def setUp(self):
-        main.fetch_team_schedule_cached.cache_clear()
         with main._TEAM_SCHEDULE_STALE_CACHE_LOCK:
             main._TEAM_SCHEDULE_STALE_CACHE.clear()
             main._TEAM_SCHEDULE_FAILURE_CACHE.clear()
 
     def tearDown(self):
-        main.fetch_team_schedule_cached.cache_clear()
         with main._TEAM_SCHEDULE_STALE_CACHE_LOCK:
             main._TEAM_SCHEDULE_STALE_CACHE.clear()
             main._TEAM_SCHEDULE_FAILURE_CACHE.clear()
@@ -51,6 +50,12 @@ class TeamScheduleStaleCacheTests(unittest.TestCase):
         self.assertEqual(first["games"], (("2026-12-27", "W"),))
         self.assertFalse(first["stale"])
 
+        # Força expiração do cache de sucesso para simular uma nova janela.
+        with main._TEAM_SCHEDULE_STALE_CACHE_LOCK:
+            main._TEAM_SCHEDULE_STALE_CACHE[("BOS", 2027)] = (
+                time.time() - main._TEAM_SCHEDULE_CACHE_TTL_SECONDS - 1,
+                first["games"],
+            )
         with patch.object(
             main,
             "request_json",
@@ -83,6 +88,27 @@ class TeamScheduleStaleCacheTests(unittest.TestCase):
                 main.fetch_team_schedule_cached("BOS", 2027, 2)
 
         self.assertEqual(request.call_count, 1)
+
+    def test_retries_espn_after_failure_cooldown(self):
+        with patch.object(
+            main,
+            "request_json",
+            side_effect=requests.HTTPError("403 Client Error: Forbidden"),
+        ):
+            with self.assertRaises(requests.HTTPError):
+                main.fetch_team_schedule_cached("BOS", 2027, 1)
+
+        with main._TEAM_SCHEDULE_STALE_CACHE_LOCK:
+            main._TEAM_SCHEDULE_FAILURE_CACHE[("BOS", 2027)] = time.time() - 61
+
+        with patch.object(
+            main, "request_json", return_value=self.valid_schedule()
+        ) as request:
+            recovered = main.fetch_team_schedule_cached("BOS", 2027, 2)
+
+        self.assertEqual(request.call_count, 1)
+        self.assertFalse(recovered["stale"])
+        self.assertEqual(recovered["games"], (("2026-12-27", "W"),))
 
 
 if __name__ == "__main__":
