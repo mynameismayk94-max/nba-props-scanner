@@ -1,6 +1,11 @@
 name: Teste controlado — apuração assists staging (28/12/2026)
 
 on:
+  push:
+    branches:
+      - fix/team-recent-history-resilience
+    paths:
+      - .github/workflows/test-staging-assists-2026-12-28.yml
   workflow_dispatch:
 
 permissions:
