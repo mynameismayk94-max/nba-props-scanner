@@ -2842,9 +2842,9 @@ _TEAM_SCHEDULE_STALE_CACHE = {}
 _TEAM_SCHEDULE_FAILURE_CACHE = {}
 _TEAM_SCHEDULE_STALE_CACHE_LOCK = threading.Lock()
 _TEAM_SCHEDULE_FAILURE_COOLDOWN_SECONDS = 60
+_TEAM_SCHEDULE_CACHE_TTL_SECONDS = 900
 
 
-@lru_cache(maxsize=120)
 def fetch_team_schedule_cached(
     team_abbr: str,
     season: int,
@@ -2871,6 +2871,17 @@ def fetch_team_schedule_cached(
         raise RuntimeError(
             "consulta ESPN temporariamente em pausa após falha recente"
         )
+    # A última agenda válida também funciona como cache de sucesso por 15 min.
+    # Diferente de lru_cache, uma resposta fallback nunca fica armazenada como sucesso:
+    # após o cooldown, a próxima consulta pode tentar novamente a ESPN.
+    if previous is not None and last_failure is None:
+        cached_at, schedule = previous
+        if now - cached_at < _TEAM_SCHEDULE_CACHE_TTL_SECONDS:
+            return {
+                "games": schedule,
+                "stale": False,
+                "age_seconds": max(0, int(now - cached_at))
+            }
     try:
         data = request_json(
             TEAM_SCHEDULE_URL.format(team=espn_team_slug(team_abbr)),
