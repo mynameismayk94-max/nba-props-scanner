@@ -6771,24 +6771,46 @@ def collect_results(
         )
         return game_id, summary
 
+    summary_fetch_failures = 0
+    summary_fetch_empty = 0
+
     with ThreadPoolExecutor(
         max_workers=2
     ) as executor:
 
-        futures = [
-            executor.submit(
-                fetch_summary,
-                game_id
-            )
+        futures = {
+            executor.submit(fetch_summary, game_id): game_id
             for game_id in pending_game_ids
-        ]
+        }
 
         for future in as_completed(futures):
+            requested_game_id = futures[future]
             try:
                 game_id, summary = future.result()
                 summary_cache[game_id] = summary
+                if not summary:
+                    summary_fetch_empty += 1
+                    logger.warning(
+                        "Auditoria: boxscore retornou vazio: date=%s market=%s game_id=%s",
+                        selected_date, market, game_id
+                    )
             except Exception:
-                pass
+                summary_fetch_failures += 1
+                summary_cache[requested_game_id] = None
+                logger.exception(
+                    "Auditoria: falha ao buscar boxscore: date=%s market=%s game_id=%s",
+                    selected_date, market, requested_game_id
+                )
+
+    logger.info(
+        "Auditoria: busca de boxscores concluída: date=%s market=%s requested=%s available=%s empty=%s errors=%s",
+        selected_date,
+        market,
+        len(pending_game_ids),
+        sum(1 for summary in summary_cache.values() if summary),
+        summary_fetch_empty,
+        summary_fetch_failures
+    )
 
     operational_results_to_save = []
     audit_results_to_save = []
