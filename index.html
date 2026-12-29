@@ -2089,8 +2089,14 @@ async function carregarJogos(){
 
     const teamColor = abbr => teamColors[abbr] || '#9CA3AF';
     const renderTeamIdentity = (team, abbr, color) => {
-      const rawLogo = typeof team?.logo === 'string' && /^https:\/\//i.test(team.logo)
-        ? escapeHtml(team.logo)
+      let logoUrl = typeof team?.logo === 'string' ? team.logo.trim() : '';
+      if (logoUrl.startsWith('//')) {
+        logoUrl = 'https:' + logoUrl;
+      } else if (/^http:\/\//i.test(logoUrl)) {
+        logoUrl = logoUrl.replace(/^http:\/\//i, 'https://');
+      }
+      const rawLogo = /^https:\/\//i.test(logoUrl)
+        ? escapeHtml(logoUrl)
         : '';
       const logoBox = rawLogo
         ? '<span class="game-team-logo-box" style="--team-color:' + color + '"><img src="' + rawLogo +
