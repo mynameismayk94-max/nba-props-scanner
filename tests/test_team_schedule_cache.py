@@ -11,6 +11,7 @@ class TeamScheduleStaleCacheTests(unittest.TestCase):
         main.fetch_team_schedule_cached.cache_clear()
         with main._TEAM_SCHEDULE_STALE_CACHE_LOCK:
             main._TEAM_SCHEDULE_STALE_CACHE.clear()
+            main._TEAM_SCHEDULE_FAILURE_CACHE.clear()
 
     def tearDown(self):
         main.fetch_team_schedule_cached.cache_clear()
@@ -68,6 +69,19 @@ class TeamScheduleStaleCacheTests(unittest.TestCase):
         ):
             with self.assertRaises(requests.HTTPError):
                 main.fetch_team_schedule_cached("BOS", 2027, 1)
+
+    def test_failure_cooldown_prevents_repeated_espn_requests(self):
+        with patch.object(
+            main,
+            "request_json",
+            side_effect=requests.HTTPError("403 Client Error: Forbidden"),
+        ) as request:
+            with self.assertRaises(requests.HTTPError):
+                main.fetch_team_schedule_cached("BOS", 2027, 1)
+            with self.assertRaises(RuntimeError):
+                main.fetch_team_schedule_cached("BOS", 2027, 2)
+
+        self.assertEqual(request.call_count, 1)
 
 
 if __name__ == "__main__":
