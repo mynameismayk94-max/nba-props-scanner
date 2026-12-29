@@ -1424,9 +1424,23 @@ _ESPN_REQUEST_SEMAPHORE = threading.BoundedSemaphore(16)
 
 
 def _cache_metrics(cache):
-    """Retorna métricas simples do cache para observabilidade de performance."""
-    info = cache.cache_info()
-    return {"hits": info.hits, "misses": info.misses, "currsize": info.currsize}
+    """Retorna métricas do cache LRU legado ou do cache explícito de agendas."""
+    cache_info = getattr(cache, "cache_info", None)
+    if callable(cache_info):
+        info = cache_info()
+        return {"hits": info.hits, "misses": info.misses, "currsize": info.currsize}
+
+    # fetch_team_schedule_cached usa dicionários protegidos por lock, não lru_cache.
+    # Mantém o formato do log sem interromper a rota /games.
+    if cache is fetch_team_schedule_cached:
+        with _TEAM_SCHEDULE_STALE_CACHE_LOCK:
+            return {
+                "hits": 0,
+                "misses": 0,
+                "currsize": len(_TEAM_SCHEDULE_STALE_CACHE),
+            }
+
+    return {"hits": 0, "misses": 0, "currsize": 0}
 
 
 def get_http_session():
@@ -2835,74 +2849,147 @@ def get_team_defense_history_fresh(
     )
 
 
-@lru_cache(maxsize=120)
+# Última agenda válida por equipe/temporada. O cache LRU de 15 minutos reduz
+# chamadas normais; este segundo nível permite servir a última cópia válida
+# quando a ESPN responde temporariamente com 403, timeout ou erro 5xx.
+_TEAM_SCHEDULE_STALE_CACHE = {}
+_TEAM_SCHEDULE_FAILURE_CACHE = {}
+_TEAM_SCHEDULE_STALE_CACHE_LOCK = threading.Lock()
+_TEAM_SCHEDULE_FAILURE_COOLDOWN_SECONDS = 60
+_TEAM_SCHEDULE_CACHE_TTL_SECONDS = 900
+
+
 def fetch_team_schedule_cached(
     team_abbr: str,
     season: int,
     cache_window: int
-) -> tuple:
-    """Consulta a agenda da equipe e mantém cache curto para reduzir chamadas à ESPN."""
-    data = request_json(
-        TEAM_SCHEDULE_URL.format(team=espn_team_slug(team_abbr)),
-        {"season": season}
-    )
-    completed_games = []
-    for event in data.get("events", []):
-        raw_event_date = event.get("date") or ""
-        try:
-            event_datetime = datetime.fromisoformat(
-                raw_event_date.replace("Z", "+00:00")
-            )
-            # A data do jogo deve seguir o fuso da NBA (Eastern Time),
-            # não a data UTC, que pode avançar para o dia seguinte.
-            event_date = event_datetime.astimezone(
-                ZoneInfo("America/New_York")
-            ).date().isoformat()
-        except (ValueError, TypeError):
-            logger.warning(
-                "Data inválida no calendário ESPN para %s: %s",
-                team_abbr,
-                raw_event_date
-            )
-            continue
-        competitions = event.get("competitions") or []
-        if not event_date or not competitions:
-            continue
-        competition = competitions[0]
-        status_type = (
-            competition.get("status", {}).get("type", {})
-            or event.get("status", {}).get("type", {})
+) -> dict:
+    """Consulta a agenda e reaproveita a última resposta válida em caso de falha."""
+    team_key = normalize_team_abbreviation(team_abbr)
+    cache_key = (team_key, season)
+    now = time.time()
+    with _TEAM_SCHEDULE_STALE_CACHE_LOCK:
+        last_failure = _TEAM_SCHEDULE_FAILURE_CACHE.get(cache_key)
+        previous = _TEAM_SCHEDULE_STALE_CACHE.get(cache_key)
+    if (
+        last_failure is not None
+        and now - last_failure < _TEAM_SCHEDULE_FAILURE_COOLDOWN_SECONDS
+    ):
+        if previous is not None:
+            cached_at, schedule = previous
+            return {
+                "games": schedule,
+                "stale": True,
+                "age_seconds": max(0, int(now - cached_at))
+            }
+        raise RuntimeError(
+            "consulta ESPN temporariamente em pausa após falha recente"
         )
-        if not status_type.get("completed", False):
-            continue
-        competitors = competition.get("competitors") or []
-        own = next((
-            item for item in competitors
-            if normalize_team_abbreviation(
-                (item.get("team") or {}).get("abbreviation")
-            ) == normalize_team_abbreviation(team_abbr)
-        ), None)
-        if own is None:
-            continue
-        opponent = next((item for item in competitors if item is not own), None)
-        if opponent is None:
-            continue
-        if own.get("winner") is True:
-            result = "W"
-        elif opponent.get("winner") is True:
-            result = "L"
-        else:
+    # A última agenda válida também funciona como cache de sucesso por 15 min.
+    # Diferente de lru_cache, uma resposta fallback nunca fica armazenada como sucesso:
+    # após o cooldown, a próxima consulta pode tentar novamente a ESPN.
+    if previous is not None and last_failure is None:
+        cached_at, schedule = previous
+        if now - cached_at < _TEAM_SCHEDULE_CACHE_TTL_SECONDS:
+            return {
+                "games": schedule,
+                "stale": False,
+                "age_seconds": max(0, int(now - cached_at))
+            }
+    try:
+        data = request_json(
+            TEAM_SCHEDULE_URL.format(team=espn_team_slug(team_abbr)),
+            {"season": season}
+        )
+        if not isinstance(data, dict) or not isinstance(data.get("events"), list) or not data["events"]:
+            raise ValueError("agenda ESPN vazia ou em formato inválido")
+        completed_games = []
+        for event in data.get("events", []):
+            raw_event_date = event.get("date") or ""
             try:
-                own_score = float(own.get("score"))
-                opponent_score = float(opponent.get("score"))
-                if own_score == opponent_score:
-                    continue
-                result = "W" if own_score > opponent_score else "L"
-            except (TypeError, ValueError):
+                event_datetime = datetime.fromisoformat(
+                    raw_event_date.replace("Z", "+00:00")
+                )
+                # A data do jogo deve seguir o fuso da NBA (Eastern Time),
+                # não a data UTC, que pode avançar para o dia seguinte.
+                event_date = event_datetime.astimezone(
+                    ZoneInfo("America/New_York")
+                ).date().isoformat()
+            except (ValueError, TypeError):
+                logger.warning(
+                    "Data inválida no calendário ESPN para %s: %s",
+                    team_abbr,
+                    raw_event_date
+                )
                 continue
-        completed_games.append((event_date, result))
-    completed_games.sort(key=lambda item: item[0])
-    return tuple(completed_games)
+            competitions = event.get("competitions") or []
+            if not event_date or not competitions:
+                continue
+            competition = competitions[0]
+            status_type = (
+                competition.get("status", {}).get("type", {})
+                or event.get("status", {}).get("type", {})
+            )
+            if not status_type.get("completed", False):
+                continue
+            competitors = competition.get("competitors") or []
+            own = next((
+                item for item in competitors
+                if normalize_team_abbreviation(
+                    (item.get("team") or {}).get("abbreviation")
+                ) == team_key
+            ), None)
+            if own is None:
+                continue
+            opponent = next((item for item in competitors if item is not own), None)
+            if opponent is None:
+                continue
+            if own.get("winner") is True:
+                result = "W"
+            elif opponent.get("winner") is True:
+                result = "L"
+            else:
+                try:
+                    own_score = float(own.get("score"))
+                    opponent_score = float(opponent.get("score"))
+                    if own_score == opponent_score:
+                        continue
+                    result = "W" if own_score > opponent_score else "L"
+                except (TypeError, ValueError):
+                    continue
+            completed_games.append((event_date, result))
+        completed_games.sort(key=lambda item: item[0])
+        schedule = tuple(completed_games)
+        if not schedule:
+            with _TEAM_SCHEDULE_STALE_CACHE_LOCK:
+                previous = _TEAM_SCHEDULE_STALE_CACHE.get(cache_key)
+            if previous is not None and previous[1]:
+                raise ValueError(
+                    "agenda ESPN sem jogos concluídos; preservando histórico anterior"
+                )
+        # Só substitui o fallback por uma resposta válida recém-obtida.
+        with _TEAM_SCHEDULE_STALE_CACHE_LOCK:
+            _TEAM_SCHEDULE_STALE_CACHE[cache_key] = (time.time(), schedule)
+            _TEAM_SCHEDULE_FAILURE_CACHE.pop(cache_key, None)
+        return {"games": schedule, "stale": False, "age_seconds": 0}
+    except Exception as error:
+        with _TEAM_SCHEDULE_STALE_CACHE_LOCK:
+            _TEAM_SCHEDULE_FAILURE_CACHE[cache_key] = time.time()
+            previous = _TEAM_SCHEDULE_STALE_CACHE.get(cache_key)
+        if previous is None:
+            raise
+        cached_at, schedule = previous
+        age_seconds = max(0, int(time.time() - cached_at))
+        logger.warning(
+            "Reaproveitando último histórico válido de %s após falha ESPN; "
+            "idade_cache=%ss erro=%s",
+            team_key, age_seconds, error
+        )
+        return {
+            "games": schedule,
+            "stale": True,
+            "age_seconds": age_seconds
+        }
 
 
 def fetch_team_recent_form(team_abbr: str, selected_date: str) -> dict:
@@ -2911,13 +2998,15 @@ def fetch_team_recent_form(team_abbr: str, selected_date: str) -> dict:
     try:
         target_date = datetime.strptime(selected_date, "%Y-%m-%d").date()
         cache_window = int(time.time() // 900)
-        schedule = fetch_team_schedule_cached(
+        schedule_result = fetch_team_schedule_cached(
             team_abbr, season_year(target_date), cache_window
         )
+        schedule = schedule_result["games"]
         schedule_elapsed = time.perf_counter() - started
         logger.info(
-            "Games team schedule: data=%s equipe=%s tempo=%.2fs jogos=%s",
-            selected_date, team_abbr, schedule_elapsed, len(schedule)
+            "Games team schedule: data=%s equipe=%s tempo=%.2fs jogos=%s stale=%s",
+            selected_date, team_abbr, schedule_elapsed, len(schedule),
+            schedule_result["stale"]
         )
         previous_games = [
             result for game_date, result in schedule
@@ -2929,7 +3018,9 @@ def fetch_team_recent_form(team_abbr: str, selected_date: str) -> dict:
             "last5": previous_games,
             "last5_record": f"{wins}-{losses}",
             "last5_games": len(previous_games),
-            "last5_status": "ok" if previous_games else "unavailable"
+            "last5_status": "ok" if previous_games else "unavailable",
+            "last5_stale": bool(schedule_result["stale"]),
+            "last5_cache_age_seconds": schedule_result["age_seconds"]
         }
     except Exception as error:
         logger.warning(
