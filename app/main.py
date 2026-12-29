@@ -2839,7 +2839,9 @@ def get_team_defense_history_fresh(
 # chamadas normais; este segundo nível permite servir a última cópia válida
 # quando a ESPN responde temporariamente com 403, timeout ou erro 5xx.
 _TEAM_SCHEDULE_STALE_CACHE = {}
+_TEAM_SCHEDULE_FAILURE_CACHE = {}
 _TEAM_SCHEDULE_STALE_CACHE_LOCK = threading.Lock()
+_TEAM_SCHEDULE_FAILURE_COOLDOWN_SECONDS = 60
 
 
 @lru_cache(maxsize=120)
@@ -2851,6 +2853,24 @@ def fetch_team_schedule_cached(
     """Consulta a agenda e reaproveita a última resposta válida em caso de falha."""
     team_key = normalize_team_abbreviation(team_abbr)
     cache_key = (team_key, season)
+    now = time.time()
+    with _TEAM_SCHEDULE_STALE_CACHE_LOCK:
+        last_failure = _TEAM_SCHEDULE_FAILURE_CACHE.get(cache_key)
+        previous = _TEAM_SCHEDULE_STALE_CACHE.get(cache_key)
+    if (
+        last_failure is not None
+        and now - last_failure < _TEAM_SCHEDULE_FAILURE_COOLDOWN_SECONDS
+    ):
+        if previous is not None:
+            cached_at, schedule = previous
+            return {
+                "games": schedule,
+                "stale": True,
+                "age_seconds": max(0, int(now - cached_at))
+            }
+        raise RuntimeError(
+            "consulta ESPN temporariamente em pausa após falha recente"
+        )
     try:
         data = request_json(
             TEAM_SCHEDULE_URL.format(team=espn_team_slug(team_abbr)),
@@ -2918,9 +2938,11 @@ def fetch_team_schedule_cached(
         # Só substitui o fallback por uma resposta válida recém-obtida.
         with _TEAM_SCHEDULE_STALE_CACHE_LOCK:
             _TEAM_SCHEDULE_STALE_CACHE[cache_key] = (time.time(), schedule)
+            _TEAM_SCHEDULE_FAILURE_CACHE.pop(cache_key, None)
         return {"games": schedule, "stale": False, "age_seconds": 0}
     except Exception as error:
         with _TEAM_SCHEDULE_STALE_CACHE_LOCK:
+            _TEAM_SCHEDULE_FAILURE_CACHE[cache_key] = time.time()
             previous = _TEAM_SCHEDULE_STALE_CACHE.get(cache_key)
         if previous is None:
             raise
