@@ -41,6 +41,19 @@ class TeamScheduleStaleCacheTests(unittest.TestCase):
             }]
         }
 
+    def test_cache_metrics_supports_explicit_schedule_cache(self):
+        with main._TEAM_SCHEDULE_STALE_CACHE_LOCK:
+            main._TEAM_SCHEDULE_STALE_CACHE[("BOS", 2027)] = (
+                time.time(),
+                (("2026-12-27", "W"),),
+            )
+
+        metrics = main._cache_metrics(main.fetch_team_schedule_cached)
+
+        self.assertEqual(metrics["currsize"], 1)
+        self.assertEqual(metrics["hits"], 0)
+        self.assertEqual(metrics["misses"], 0)
+
     def test_uses_last_valid_schedule_when_espn_fails(self):
         with patch.object(
             main, "request_json", return_value=self.valid_schedule()
