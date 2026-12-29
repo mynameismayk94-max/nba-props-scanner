@@ -17,6 +17,7 @@ class TeamScheduleStaleCacheTests(unittest.TestCase):
         main.fetch_team_schedule_cached.cache_clear()
         with main._TEAM_SCHEDULE_STALE_CACHE_LOCK:
             main._TEAM_SCHEDULE_STALE_CACHE.clear()
+            main._TEAM_SCHEDULE_FAILURE_CACHE.clear()
 
     @staticmethod
     def valid_schedule():
