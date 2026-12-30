@@ -3113,13 +3113,22 @@ def fetch_espn_games(
                 ),
                 "logo": logo_url
             }
-            if not logo_url and len(logo_diagnostics) < 6:
+            logo_usable_by_frontend = bool(
+                isinstance(logo_url, str)
+                and re.match(r"^(https?:)?//", logo_url.strip(), re.IGNORECASE)
+            )
+            if not logo_usable_by_frontend and len(logo_diagnostics) < 6:
                 logo_diagnostics.append({
                     "abbr": item["abbr"],
                     "team_keys": sorted(team.keys()) if isinstance(team, dict) else [],
                     "logo_type": type(team.get("logo")).__name__,
                     "logos_type": type(team.get("logos")).__name__,
                     "logos_count": len(team_logos) if isinstance(team_logos, list) else None,
+                    "logo_scheme": (
+                        logo_url.split(":", 1)[0]
+                        if isinstance(logo_url, str) and ":" in logo_url
+                        else "ausente_ou_sem_esquema"
+                    ),
                     "first_logo_keys": (
                         sorted(team_logos[0].keys())
                         if isinstance(team_logos, list)
@@ -3189,7 +3198,7 @@ def fetch_espn_games(
 
     if logo_diagnostics:
         logger.warning(
-            "ESPN scoreboard: equipes sem URL de escudo; amostra=%s total_jogos=%s",
+            "ESPN scoreboard: equipes com URL de escudo ausente ou inutilizável na interface; amostra=%s total_jogos=%s",
             logo_diagnostics, len(games)
         )
 
