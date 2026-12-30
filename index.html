@@ -2088,6 +2088,14 @@ async function carregarJogos(){
     };
 
     const teamColor = abbr => teamColors[abbr] || '#9CA3AF';
+    const teamLogoSlugs = {
+      ATL:'atl',BOS:'bos',BKN:'bkn',CHA:'cha',CHI:'chi',CLE:'cle',DAL:'dal',
+      DEN:'den',DET:'det',GS:'gs',GSW:'gs',HOU:'hou',IND:'ind',LAC:'lac',
+      LAL:'lal',MEM:'mem',MIA:'mia',MIL:'mil',MIN:'min',NO:'no',NOP:'no',
+      NY:'ny',NYK:'ny',OKC:'okc',ORL:'orl',PHI:'phi',PHX:'phx',POR:'por',
+      SAC:'sac',SA:'sa',SAS:'sa',TOR:'tor',UTA:'utah',UTAH:'utah',
+      WAS:'wsh',WSH:'wsh'
+    };
     const renderTeamIdentity = (team, abbr, color) => {
       let logoUrl = typeof team?.logo === 'string' ? team.logo.trim() : '';
       if (logoUrl.startsWith('//')) {
@@ -2098,9 +2106,14 @@ async function carregarJogos(){
       const rawLogo = /^https:\/\//i.test(logoUrl)
         ? escapeHtml(logoUrl)
         : '';
+      const logoSlug = teamLogoSlugs[String(abbr || '').toUpperCase()];
+      const fallbackLogo = logoSlug
+        ? 'https://a.espncdn.com/i/teamlogos/nba/500/' + logoSlug + '.png'
+        : '';
       const logoBox = rawLogo
         ? '<span class="game-team-logo-box" style="--team-color:' + color + '"><img src="' + rawLogo +
-          '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.remove()"></span>'
+          '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="if(!this.dataset.fallbackTried){this.dataset.fallbackTried=\'1\';this.src=\'' + fallbackLogo +
+          '\'}else{this.style.display=\'none\'}"></span>'
         : '';
       return '<div class="game-team-identity">' + logoBox +
         '<span class="game-team-abbr" style="--team-color:' + color + '">' + abbr + '</span></div>';
