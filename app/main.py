@@ -9169,6 +9169,44 @@ PUBLIC_PAGES = {
 }
 
 
+# Escudos NBA servidos pelo próprio domínio para redes que bloqueiam CDNs externos.
+_NBA_TEAM_LOGO_SLUGS = {
+    "atl", "bos", "bkn", "cha", "chi", "cle", "dal", "den", "det", "gs",
+    "hou", "ind", "lac", "lal", "mem", "mia", "mil", "min", "no", "ny",
+    "okc", "orl", "phi", "phx", "por", "sac", "sa", "tor", "utah", "wsh",
+}
+
+
+@lru_cache(maxsize=30)
+def _fetch_nba_team_logo(slug: str) -> bytes:
+    response = requests.get(
+        f"https://a.espncdn.com/i/teamlogos/nba/500/{slug}.png",
+        timeout=8,
+        headers={"User-Agent": "NBAPropsAnalytics/1.0"},
+    )
+    response.raise_for_status()
+    if not response.content or not response.headers.get("Content-Type", "").lower().startswith("image/"):
+        raise ValueError("A fonte não retornou uma imagem válida.")
+    return response.content
+
+
+@app.get("/static/team-logos/{slug}.png", include_in_schema=False)
+def team_logo(slug: str):
+    slug = slug.lower()
+    if slug not in _NBA_TEAM_LOGO_SLUGS:
+        raise HTTPException(status_code=404, detail="Escudo não encontrado.")
+    try:
+        image_bytes = _fetch_nba_team_logo(slug)
+    except Exception:
+        logger.warning("Não foi possível carregar escudo NBA pelo proxy interno: %s", slug)
+        raise HTTPException(status_code=502, detail="Escudo temporariamente indisponível.")
+    return Response(
+        content=image_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
 @app.get("/", include_in_schema=False)
 def home():
     if not INDEX_FILE.is_file():
