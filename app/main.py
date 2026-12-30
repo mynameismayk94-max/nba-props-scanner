@@ -3087,11 +3087,20 @@ def fetch_espn_games(
             )
 
             team_logos = team.get("logos") or []
-            logo_url = (
-                team_logos[0].get("href")
-                if team_logos and isinstance(team_logos[0], dict)
-                else team.get("logo")
-            )
+            logo_url = None
+            if isinstance(team_logos, list):
+                for logo in team_logos:
+                    if isinstance(logo, dict):
+                        candidate = logo.get("href")
+                        if isinstance(candidate, str) and candidate.strip():
+                            logo_url = candidate.strip()
+                            break
+            if not logo_url:
+                fallback_logo = team.get("logo")
+                if isinstance(fallback_logo, dict):
+                    fallback_logo = fallback_logo.get("href")
+                if isinstance(fallback_logo, str) and fallback_logo.strip():
+                    logo_url = fallback_logo.strip()
             item = {
                 "abbr": team.get(
                     "abbreviation",
