@@ -3062,6 +3062,7 @@ def fetch_espn_games(
         )
 
     games = []
+    logo_diagnostics = []
 
     for event in data.get("events", []):
 
@@ -3112,6 +3113,21 @@ def fetch_espn_games(
                 ),
                 "logo": logo_url
             }
+            if not logo_url and len(logo_diagnostics) < 6:
+                logo_diagnostics.append({
+                    "abbr": item["abbr"],
+                    "team_keys": sorted(team.keys()) if isinstance(team, dict) else [],
+                    "logo_type": type(team.get("logo")).__name__,
+                    "logos_type": type(team.get("logos")).__name__,
+                    "logos_count": len(team_logos) if isinstance(team_logos, list) else None,
+                    "first_logo_keys": (
+                        sorted(team_logos[0].keys())
+                        if isinstance(team_logos, list)
+                        and team_logos
+                        and isinstance(team_logos[0], dict)
+                        else []
+                    )
+                })
 
             if competitor.get("homeAway") == "home":
                 home = item
@@ -3170,6 +3186,12 @@ def fetch_espn_games(
                     )
                 )
             })
+
+    if logo_diagnostics:
+        logger.warning(
+            "ESPN scoreboard: equipes sem URL de escudo; amostra=%s total_jogos=%s",
+            logo_diagnostics, len(games)
+        )
 
     # A agenda completa usa contexto recente e prewarm defensivo para a interface.
     # A coleta de resultados precisa apenas do placar/confrontos e deve evitar
