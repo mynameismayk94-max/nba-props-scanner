@@ -2107,12 +2107,16 @@ async function carregarJogos(){
         ? escapeHtml(logoUrl)
         : '';
       const logoSlug = teamLogoSlugs[String(abbr || '').toUpperCase()];
+      const desktopLogo = window.matchMedia('(min-width: 1024px)').matches;
+      const displayLogo = desktopLogo && logoSlug
+        ? '/static/team-logos/' + logoSlug + '.png'
+        : rawLogo;
       const fallbackLogo = logoSlug
         ? 'https://a.espncdn.com/i/teamlogos/nba/500/' + logoSlug + '.png'
         : '';
-      const logoBox = rawLogo
-        ? '<span class="game-team-logo-box" style="--team-color:' + color + '"><img src="' + rawLogo +
-          '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="if(!this.dataset.fallbackTried){this.dataset.fallbackTried=\'1\';this.src=\'' + fallbackLogo +
+      const logoBox = displayLogo
+        ? '<span class="game-team-logo-box" style="--team-color:' + color + '"><img src="' + displayLogo +
+          '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="if(!this.dataset.fallbackTried && this.src.indexOf(\'/static/team-logos/\') === -1){this.dataset.fallbackTried=\'1\';this.src=\'' + fallbackLogo +
           '\'}else{this.style.display=\'none\'}"></span>'
         : '';
       return '<div class="game-team-identity">' + logoBox +
