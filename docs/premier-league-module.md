@@ -2,56 +2,35 @@
 
 ## Estado desta etapa
 
-Fundação isolada em branch própria. Não está ligada ao FastAPI principal, não altera o frontend, não cria rotas públicas e não é executada no startup.
+A ingestão e a auditoria estrutural foram concluídas na branch Neon isolada `staging-premier-league`. A camada analítica e o router FastAPI estão preparados nesta branch Git, mas **ainda não foram montados em `app/main.py` nem publicados**.
 
 ## Fonte e limites
 
 - Provedor: Football API (https://footballapi.org/documentation).
-- Competição: `premier-league`.
-- Temporada gratuita: 2026/27 (ano inicial 2026).
-- Chave: variável de ambiente `FOOTBALL_API_KEY`.
-- Autenticação: cabeçalho `X-API-Key`; nunca enviar a chave na URL.
+- Competição: `premier-league`; temporada 2026/27.
+- Chave: `FOOTBALL_API_KEY`, enviada somente no cabeçalho `X-API-Key`.
 - Plano gratuito: 50 chamadas/dia e 10 chamadas/minuto.
-- O endpoint `/v1/results` filtrado entre `2026-07-01` e `2027-06-30` inclui `club_figures.home/away` com xG, finalizações, finalizações no alvo, escanteios, faltas, cartões e posse.
-- O endpoint de classificação é `/v1/competitions/premier-league/seasons/2026/table`.
-- Próximos jogos: `/v1/fixtures?competition=premier-league&per_page=1000`.
-
-## Consumo previsto
-
-Uma execução normal faz três chamadas (classificação, resultados, fixtures), com paginação por cursor ou número de página limitada a cinco páginas por lista. A execução é manual e opt-in; nenhuma rotina agendada foi criada.
+- A ingestão é manual e opt-in; nenhuma rotina agendada foi criada.
 
 ## Armazenamento isolado
 
-O SQL cria somente:
-- `football_pl_matches`: partidas, placares, status e figuras de cada lado.
-- `football_pl_table_snapshots`: snapshots diários da classificação.
-- `football_pl_sync_runs`: resumo de cada sincronização.
+As tabelas têm prefixo `football_pl_`:
+- `football_pl_matches`: partidas, placares e figuras de cada lado.
+- `football_pl_table_snapshots`: snapshots da classificação.
+- `football_pl_sync_runs`: resumo das sincronizações.
 
-Todas as tabelas têm prefixo `football_pl_`. Nenhuma tabela NBA é lida, alterada ou apagada.
+A camada analítica usa exclusivamente `FOOTBALL_DATABASE_URL`; não usa `DATABASE_URL` da aplicação NBA.
 
-## Configuração
+## API preparada
 
-No ambiente de execução isolado, configurar:
-- `FOOTBALL_API_KEY`: chave pessoal do Football API.
-- `DATABASE_URL`: conexão PostgreSQL destinada ao ambiente de teste, não produção.
+O router em `app/football_routes.py` define:
 
-Não adicionar a chave ao GitHub, código, logs ou mensagens.
+- `GET /api/football/premier-league/table`: classificação mais recente.
+- `GET /api/football/premier-league/teams`: visão geral dos clubes, campanha e médias estatísticas.
+- `GET /api/football/premier-league/teams/{club_id}?recent=10`: desempenho do clube e últimos jogos (limite 1–20).
 
-## Execução segura
+A camada de consultas está em `app/football_analytics.py`. Os cálculos são feitos no PostgreSQL e incluem campanha geral, casa/fora, gols, escanteios, finalizações, faltas, cartões e xG. Métricas ausentes permanecem nulas; não são convertidas em zero.
 
-Somente depois de configurar variáveis no ambiente de teste:
+## Ativação futura
 
-```bash
-python scripts/sync_premier_league.py --dry-run
-python scripts/sync_premier_league.py
-```
-
-O `--dry-run` consulta a API e mostra apenas contagens, sem gravar no banco. A execução sem `--dry-run` cria as tabelas isoladas e faz upsert dos dados.
-
-## Fora do escopo
-
-- Nenhuma alteração em `app/main.py`.
-- Nenhuma integração no startup do site.
-- Nenhuma mudança em Render, Neon, variáveis de ambiente ou produção.
-- Nenhum agendamento automático.
-- Nenhum dado de outras ligas.
+Antes de disponibilizar as rotas, será necessário configurar `FOOTBALL_DATABASE_URL` no serviço de staging apropriado e montar o router em `app/main.py` por uma alteração separada e autorizada. Isso não foi feito nesta etapa para manter a aplicação NBA intocada.
