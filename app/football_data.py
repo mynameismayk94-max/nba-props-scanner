@@ -93,9 +93,13 @@ class FootballApiClient:
             rows.extend(row for row in data if isinstance(row, dict))
             meta = payload.get("meta") or {}
             next_cursor = meta.get("next_cursor")
-            if not next_cursor:
+            next_page = meta.get("next_page")
+            if next_cursor:
+                current_params = {"cursor": next_cursor, "per_page": 1000}
+            elif next_page:
+                current_params = {"page": int(next_page), "per_page": 1000}
+            else:
                 break
-            current_params = {"cursor": next_cursor, "per_page": 1000}
         else:
             raise FootballApiError(
                 f"Paginação excedeu {MAX_PAGES_PER_LIST} páginas; interrompida para proteger a cota."
