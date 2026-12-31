@@ -25,7 +25,7 @@ class FootballApiClientTests(unittest.TestCase):
         self.assertNotIn("test-secret", args[0])
         self.assertEqual(client.request_count, 1)
 
-    def test_results_pagination_uses_cursor(self):
+    def test_results_pagination_uses_next_page_when_cursor_is_absent(self):
         session = Mock()
         first = Mock(status_code=200)
         first.json.return_value = {
