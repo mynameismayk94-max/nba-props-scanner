@@ -94,10 +94,24 @@ aggregated AS (
         ROUND(AVG(yellow_cards), 2) AS yellow_cards_avg,
         ROUND(AVG(red_cards), 2) AS red_cards_avg,
         ROUND(AVG(xg), 2) AS xg_avg,
+        ROUND(AVG(goals_for) FILTER (WHERE is_home), 2) AS home_goals_for_avg,
+        ROUND(AVG(goals_for) FILTER (WHERE NOT is_home), 2) AS away_goals_for_avg,
+        ROUND(AVG(goals_against) FILTER (WHERE is_home), 2) AS home_goals_against_avg,
+        ROUND(AVG(goals_against) FILTER (WHERE NOT is_home), 2) AS away_goals_against_avg,
         ROUND(AVG(corners) FILTER (WHERE is_home), 2) AS home_corners_avg,
         ROUND(AVG(corners) FILTER (WHERE NOT is_home), 2) AS away_corners_avg,
-        ROUND(AVG(goals_for) FILTER (WHERE is_home), 2) AS home_goals_avg,
-        ROUND(AVG(goals_for) FILTER (WHERE NOT is_home), 2) AS away_goals_avg,
+        ROUND(AVG(shots) FILTER (WHERE is_home), 2) AS home_shots_avg,
+        ROUND(AVG(shots) FILTER (WHERE NOT is_home), 2) AS away_shots_avg,
+        ROUND(AVG(shots_on_target) FILTER (WHERE is_home), 2) AS home_shots_on_target_avg,
+        ROUND(AVG(shots_on_target) FILTER (WHERE NOT is_home), 2) AS away_shots_on_target_avg,
+        ROUND(AVG(fouls) FILTER (WHERE is_home), 2) AS home_fouls_avg,
+        ROUND(AVG(fouls) FILTER (WHERE NOT is_home), 2) AS away_fouls_avg,
+        ROUND(AVG(yellow_cards) FILTER (WHERE is_home), 2) AS home_yellow_cards_avg,
+        ROUND(AVG(yellow_cards) FILTER (WHERE NOT is_home), 2) AS away_yellow_cards_avg,
+        ROUND(AVG(red_cards) FILTER (WHERE is_home), 2) AS home_red_cards_avg,
+        ROUND(AVG(red_cards) FILTER (WHERE NOT is_home), 2) AS away_red_cards_avg,
+        ROUND(AVG(xg) FILTER (WHERE is_home), 2) AS home_xg_avg,
+        ROUND(AVG(xg) FILTER (WHERE NOT is_home), 2) AS away_xg_avg,
         MAX(kickoff_utc) AS last_match_at
     FROM team_matches
     GROUP BY club_id
@@ -177,9 +191,16 @@ def get_team_detail(club_id: str, recent_limit: int = 10) -> dict | None:
     summaries = _fetch_all(
         FINISHED_TEAM_MATCHES_SQL
         + """
-        SELECT *
-        FROM aggregated
-        WHERE club_id = %s
+        SELECT a.*, t.position AS table_position, t.form AS table_form
+        FROM aggregated a
+        LEFT JOIN LATERAL (
+            SELECT position, form
+            FROM football_pl_table_snapshots
+            WHERE club_id = a.club_id
+            ORDER BY snapshot_date DESC
+            LIMIT 1
+        ) t ON TRUE
+        WHERE a.club_id = %s
         """,
         (club_id,),
     )
