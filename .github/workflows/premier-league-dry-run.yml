@@ -1,0 +1,74 @@
+name: Validar API Premier League 2026/27
+
+on:
+  push:
+    branches:
+      - feature/premier-league-data-foundation
+    paths:
+      - "app/football_data.py"
+      - "app/football_analytics.py"
+      - "app/football_routes.py"
+      - "scripts/sync_premier_league.py"
+      - "tests/test_football_data.py"
+      - "tests/test_football_analytics.py"
+      - ".github/workflows/premier-league-dry-run.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "app/football_data.py"
+      - "app/football_analytics.py"
+      - "app/football_routes.py"
+      - "scripts/sync_premier_league.py"
+      - "tests/test_football_data.py"
+      - "tests/test_football_analytics.py"
+      - ".github/workflows/premier-league-dry-run.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.event_name == 'push' || github.event.pull_request.head.ref == 'feature/premier-league-data-foundation'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout da branch da Premier League
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Testes automatizados do cliente e da camada analítica
+        run: |
+          python -m unittest discover -s tests -p "test_football_data.py" -v
+          python -m unittest discover -s tests -p "test_football_analytics.py" -v
+
+      - name: Validar API sem gravar no banco
+        if: github.event_name == 'pull_request'
+        env:
+          FOOTBALL_API_KEY: ${{ secrets.FOOTBALL_API_KEY }}
+        run: |
+          if [ -z "$FOOTBALL_API_KEY" ]; then
+            echo "Secret FOOTBALL_API_KEY não configurado no repositório."
+            exit 1
+          fi
+          python scripts/sync_premier_league.py --dry-run
+
+      - name: Sincronizar somente no staging da Premier League
+        if: github.event_name == 'push' && (contains(github.event.head_commit.modified, 'app/football_data.py') || contains(github.event.head_commit.modified, 'scripts/sync_premier_league.py'))
+        env:
+          FOOTBALL_API_KEY: ${{ secrets.FOOTBALL_API_KEY }}
+          FOOTBALL_DATABASE_URL: ${{ secrets.FOOTBALL_DATABASE_URL }}
+        run: |
+          if [ -z "$FOOTBALL_DATABASE_URL" ]; then
+            echo "Secret FOOTBALL_DATABASE_URL não configurado; nenhuma gravação foi feita."
+            exit 1
+          fi
+          python scripts/sync_premier_league.py
