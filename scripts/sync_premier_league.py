@@ -25,6 +25,7 @@ from app.football_data import FootballApiClient, FootballApiError
 
 SCHEMA_PATH = ROOT / "database" / "football_premier_league_schema.sql"
 BR_TIMEZONE = ZoneInfo("America/Sao_Paulo")
+EXPECTED_NEON_BRANCH_ID = "br-frosty-scene-beeor7ue"
 
 
 def _as_int(value):
@@ -183,6 +184,13 @@ def sync(dry_run: bool = False) -> dict:
     snapshot_date = datetime.now(BR_TIMEZONE).date()
     with psycopg.connect(database_url, connect_timeout=10) as connection:
         with connection.cursor() as cursor:
+            cursor.execute("SHOW neon.branch_id")
+            actual_branch_id = cursor.fetchone()[0]
+            if actual_branch_id != EXPECTED_NEON_BRANCH_ID:
+                raise RuntimeError(
+                    "Banco de destino recusado: a sincronização só pode gravar "
+                    f"na branch Neon {EXPECTED_NEON_BRANCH_ID}; branch detectada: {actual_branch_id}."
+                )
             schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
             for statement in schema_sql.split(";"):
                 if statement.strip():
