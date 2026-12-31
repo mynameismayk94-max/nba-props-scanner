@@ -1,6 +1,6 @@
 """Sincronização manual e isolada da Premier League 2026/27.
 
-Requer FOOTBALL_API_KEY e DATABASE_URL no ambiente. Não é chamado pelo
+Requer FOOTBALL_API_KEY e FOOTBALL_DATABASE_URL no ambiente para gravar. Não é chamado pelo
 startup do FastAPI, não agenda tarefas e não altera tabelas da NBA.
 Cada execução faz normalmente três consultas: tabela, resultados e fixtures.
 """
@@ -144,9 +144,9 @@ def _upsert_table(cursor, rows: list[dict], snapshot_date) -> int:
 
 
 def sync(dry_run: bool = False) -> dict:
-    database_url = os.getenv("DATABASE_URL", "").strip()
+    database_url = os.getenv("FOOTBALL_DATABASE_URL", "").strip()
     if not dry_run and not database_url:
-        raise RuntimeError("DATABASE_URL não configurada.")
+        raise RuntimeError("FOOTBALL_DATABASE_URL não configurada; DATABASE_URL genérica não é aceita.")
     client = FootballApiClient()
     table = client.get_table()
     results = client.get_results()
