@@ -17,10 +17,12 @@ from zoneinfo import ZoneInfo
 import psycopg
 from psycopg.types.json import Jsonb
 
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from app.football_data import FootballApiClient, FootballApiError
 
-
-ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "database" / "football_premier_league_schema.sql"
 BR_TIMEZONE = ZoneInfo("America/Sao_Paulo")
 
@@ -164,7 +166,10 @@ def sync(dry_run: bool = False) -> dict:
     snapshot_date = datetime.now(BR_TIMEZONE).date()
     with psycopg.connect(database_url, connect_timeout=10) as connection:
         with connection.cursor() as cursor:
-            cursor.execute(SCHEMA_PATH.read_text(encoding="utf-8"))
+            schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
+            for statement in schema_sql.split(";"):
+                if statement.strip():
+                    cursor.execute(statement)
             for match in results:
                 _upsert_match(cursor, match)
             for match in fixtures:
