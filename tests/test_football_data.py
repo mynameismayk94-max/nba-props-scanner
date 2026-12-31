@@ -1,5 +1,6 @@
+import os
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import requests
 
@@ -29,7 +30,7 @@ class FootballApiClientTests(unittest.TestCase):
         first = Mock(status_code=200)
         first.json.return_value = {
             "data": [{"match_id": "mt_first"}],
-            "meta": {"next_cursor": "opaque-cursor"},
+            "meta": {"next_cursor": None, "next_page": 2},
         }
         second = Mock(status_code=200)
         second.json.return_value = {
@@ -43,14 +44,15 @@ class FootballApiClientTests(unittest.TestCase):
 
         self.assertEqual([row["match_id"] for row in rows], ["mt_first", "mt_second"])
         self.assertEqual(session.get.call_args_list[1].kwargs["params"], {
-            "cursor": "opaque-cursor",
+            "page": 2,
             "per_page": 1000,
         })
         self.assertEqual(client.request_count, 2)
 
     def test_missing_key_fails_closed(self):
-        with self.assertRaisesRegex(FootballApiError, "FOOTBALL_API_KEY"):
-            FootballApiClient("")
+        with patch.dict(os.environ, {"FOOTBALL_API_KEY": ""}):
+            with self.assertRaisesRegex(FootballApiError, "FOOTBALL_API_KEY"):
+                FootballApiClient("")
 
     def test_network_error_does_not_leak_key(self):
         session = Mock()
