@@ -70,7 +70,7 @@ class FootballApiClient:
                 except ValueError:
                     rate_body = {}
                 message = str(rate_body.get("message") or "")
-                match = re.search(r"try again in (\\d+) seconds?", message, re.IGNORECASE)
+                match = re.search(r"try again in (\d+) seconds?", message, re.IGNORECASE)
                 retry_after = match.group(1) if match else "60"
             try:
                 wait_seconds = max(1, min(int(float(retry_after)), 65))
