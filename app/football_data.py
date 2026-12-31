@@ -15,6 +15,8 @@ import requests
 API_BASE_URL = "https://api.footballapi.org/v1/"
 COMPETITION = "premier-league"
 SEASON_START_YEAR = 2026
+SEASON_START_DATE = "2026-07-01"
+SEASON_END_DATE = "2027-06-30"
 DEFAULT_TIMEOUT_SECONDS = 20
 MAX_PAGES_PER_LIST = 5
 
@@ -109,7 +111,12 @@ class FootballApiClient:
     def get_results(self) -> list[dict[str, Any]]:
         return self._get_all_pages(
             "/results",
-            {"competition": COMPETITION, "per_page": 1000},
+            {
+                "competition": COMPETITION,
+                "date_from": SEASON_START_DATE,
+                "date_to": SEASON_END_DATE,
+                "per_page": 1000,
+            },
         )
 
     def get_fixtures(self) -> list[dict[str, Any]]:
