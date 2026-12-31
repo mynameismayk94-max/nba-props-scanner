@@ -62,7 +62,7 @@ jobs:
           python scripts/sync_premier_league.py --dry-run
 
       - name: Sincronizar somente no staging da Premier League
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && (contains(github.event.head_commit.modified, 'app/football_data.py') || contains(github.event.head_commit.modified, 'scripts/sync_premier_league.py'))
         env:
           FOOTBALL_API_KEY: ${{ secrets.FOOTBALL_API_KEY }}
           FOOTBALL_DATABASE_URL: ${{ secrets.FOOTBALL_DATABASE_URL }}
