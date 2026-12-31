@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
+import psycopg
+
 from app import football_analytics
 
 
@@ -18,6 +20,13 @@ class FootballAnalyticsTests(unittest.TestCase):
         result = football_analytics._json_value(value)
         self.assertEqual(result["average"], 4.25)
         self.assertEqual(result["date"], "2026-12-31T00:00:00+00:00")
+
+    @patch("app.football_analytics.psycopg.connect", side_effect=psycopg.OperationalError("private connection detail"))
+    @patch.dict(os.environ, {"FOOTBALL_DATABASE_URL": "postgres://football-staging"})
+    def test_database_errors_are_sanitized(self, connect):
+        with self.assertRaisesRegex(RuntimeError, "Banco isolado da Premier League"):
+            football_analytics._fetch_all("SELECT 1")
+        connect.assert_called_once()
 
     @patch("app.football_analytics.psycopg.connect")
     @patch.dict(os.environ, {"FOOTBALL_DATABASE_URL": "postgres://football-staging"})
