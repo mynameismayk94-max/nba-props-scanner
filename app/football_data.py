@@ -6,6 +6,8 @@ ambiente e nunca incluída em URLs, logs ou mensagens de erro.
 from __future__ import annotations
 
 import os
+import re
+import time
 from typing import Any
 from urllib.parse import urljoin
 
@@ -42,20 +44,41 @@ class FootballApiClient:
 
     def _get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         url = urljoin(API_BASE_URL, path.lstrip("/"))
-        try:
-            response = self.session.get(
-                url,
-                params=params or {},
-                headers={"X-API-Key": self.api_key, "Accept": "application/json"},
-                timeout=self.timeout,
-            )
-            self.request_count += 1
-        except requests.RequestException as exc:
-            raise FootballApiError(
-                f"Falha de rede na Football API ({type(exc).__name__})."
-            ) from None
+        response = None
+        for attempt in range(3):
+            try:
+                response = self.session.get(
+                    url,
+                    params=params or {},
+                    headers={"X-API-Key": self.api_key, "Accept": "application/json"},
+                    timeout=self.timeout,
+                )
+                self.request_count += 1
+            except requests.RequestException as exc:
+                raise FootballApiError(
+                    f"Falha de rede na Football API ({type(exc).__name__})."
+                ) from None
 
-        if response.status_code >= 400:
+            if response.status_code != 429 or attempt == 2:
+                break
+
+            # Respeita a cota do plano Free sem transformar rate limit em falha imediata.
+            retry_after = response.headers.get("Retry-After", "")
+            if not retry_after:
+                try:
+                    rate_body = response.json()
+                except ValueError:
+                    rate_body = {}
+                message = str(rate_body.get("message") or "")
+                match = re.search(r"try again in (\\d+) seconds?", message, re.IGNORECASE)
+                retry_after = match.group(1) if match else "60"
+            try:
+                wait_seconds = max(1, min(int(float(retry_after)), 65))
+            except (TypeError, ValueError):
+                wait_seconds = 60
+            time.sleep(wait_seconds)
+
+        if response is not None and response.status_code >= 400:
             try:
                 body = response.json()
             except ValueError:
