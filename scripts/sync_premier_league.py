@@ -152,15 +152,32 @@ def sync(dry_run: bool = False) -> dict:
     results = client.get_results()
     fixtures = client.get_fixtures()
 
+    table_valid = sum(1 for row in table if row.get("club_id") and row.get("club_name"))
+    results_with_id = sum(1 for match in results if match.get("match_id"))
+    fixtures_with_id = sum(1 for match in fixtures if match.get("match_id"))
+    results_with_figures = sum(
+        1 for match in results
+        if isinstance((match.get("club_figures") or {}).get("home"), dict)
+        and isinstance((match.get("club_figures") or {}).get("away"), dict)
+    )
     summary = {
         "season": "2026/27",
         "table_rows": len(table),
+        "table_rows_with_required_ids": table_valid,
         "results": len(results),
+        "results_with_match_id": results_with_id,
+        "results_with_home_away_figures": results_with_figures,
         "fixtures": len(fixtures),
+        "fixtures_with_match_id": fixtures_with_id,
         "api_calls": client.request_count,
         "dry_run": dry_run,
     }
     if dry_run:
+        summary["structure_valid"] = (
+            bool(table) and table_valid == len(table)
+            and bool(results) and results_with_id == len(results)
+            and bool(fixtures) and fixtures_with_id == len(fixtures)
+        )
         return summary
 
     snapshot_date = datetime.now(BR_TIMEZONE).date()
