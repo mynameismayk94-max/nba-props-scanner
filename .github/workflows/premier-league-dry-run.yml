@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   dry-run:
-    if: github.event.pull_request.head.ref == 'feature/premier-league-data-foundation'
+    if: github.event_name == 'push' || github.event.pull_request.head.ref == 'feature/premier-league-data-foundation'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout da branch da Premier League
