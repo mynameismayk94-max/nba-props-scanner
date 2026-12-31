@@ -18,7 +18,7 @@ Fundação isolada em branch própria. Não está ligada ao FastAPI principal, n
 
 ## Consumo previsto
 
-Uma execução normal faz três chamadas (classificação, resultados, fixtures), com paginação por cursor limitada a cinco páginas por lista. A execução é manual e opt-in; nenhuma rotina agendada foi criada.
+Uma execução normal faz três chamadas (classificação, resultados, fixtures), com paginação por cursor ou número de página limitada a cinco páginas por lista. A execução é manual e opt-in; nenhuma rotina agendada foi criada.
 
 ## Armazenamento isolado
 
