@@ -139,10 +139,13 @@ def _json_value(value: Any) -> Any:
 
 
 def _fetch_all(sql: str, params: tuple = ()) -> list[dict]:
-    with psycopg.connect(_database_url(), connect_timeout=8, row_factory=dict_row) as conn:
-        with conn.cursor() as cursor:
-            cursor.execute(sql, params)
-            rows = cursor.fetchall()
+    try:
+        with psycopg.connect(_database_url(), connect_timeout=8, row_factory=dict_row) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(sql, params)
+                rows = cursor.fetchall()
+    except psycopg.Error:
+        raise RuntimeError("Banco isolado da Premier League indisponível no momento.") from None
     return [_json_value(dict(row)) for row in rows]
 
 
