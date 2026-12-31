@@ -6,23 +6,29 @@ on:
       - feature/premier-league-data-foundation
     paths:
       - "app/football_data.py"
+      - "app/football_analytics.py"
+      - "app/football_routes.py"
       - "scripts/sync_premier_league.py"
       - "tests/test_football_data.py"
+      - "tests/test_football_analytics.py"
       - ".github/workflows/premier-league-dry-run.yml"
   pull_request:
     branches:
       - main
     paths:
       - "app/football_data.py"
+      - "app/football_analytics.py"
+      - "app/football_routes.py"
       - "scripts/sync_premier_league.py"
       - "tests/test_football_data.py"
+      - "tests/test_football_analytics.py"
       - ".github/workflows/premier-league-dry-run.yml"
 
 permissions:
   contents: read
 
 jobs:
-  dry-run:
+  validate:
     if: github.event_name == 'push' || github.event.pull_request.head.ref == 'feature/premier-league-data-foundation'
     runs-on: ubuntu-latest
     steps:
@@ -39,10 +45,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Testes automatizados do cliente
-        run: python -m unittest discover -s tests -p "test_football_data.py" -v
+      - name: Testes automatizados do cliente e da camada analítica
+        run: |
+          python -m unittest discover -s tests -p "test_football_data.py" -v
+          python -m unittest discover -s tests -p "test_football_analytics.py" -v
 
       - name: Validar API sem gravar no banco
+        if: github.event_name == 'pull_request'
         env:
           FOOTBALL_API_KEY: ${{ secrets.FOOTBALL_API_KEY }}
         run: |
