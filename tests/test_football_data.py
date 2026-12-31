@@ -43,6 +43,12 @@ class FootballApiClientTests(unittest.TestCase):
         rows = client.get_results()
 
         self.assertEqual([row["match_id"] for row in rows], ["mt_first", "mt_second"])
+        self.assertEqual(session.get.call_args_list[0].kwargs["params"], {
+            "competition": "premier-league",
+            "date_from": "2026-07-01",
+            "date_to": "2027-06-30",
+            "per_page": 1000,
+        })
         self.assertEqual(session.get.call_args_list[1].kwargs["params"], {
             "page": 2,
             "per_page": 1000,
