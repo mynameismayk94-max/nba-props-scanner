@@ -12,7 +12,7 @@ Fundação isolada em branch própria. Não está ligada ao FastAPI principal, n
 - Chave: variável de ambiente `FOOTBALL_API_KEY`.
 - Autenticação: cabeçalho `X-API-Key`; nunca enviar a chave na URL.
 - Plano gratuito: 50 chamadas/dia e 10 chamadas/minuto.
-- O endpoint `/v1/results?competition=premier-league&per_page=1000` inclui `club_figures.home/away` com xG, finalizações, finalizações no alvo, escanteios, faltas, cartões e posse.
+- O endpoint `/v1/results` filtrado entre `2026-07-01` e `2027-06-30` inclui `club_figures.home/away` com xG, finalizações, finalizações no alvo, escanteios, faltas, cartões e posse.
 - O endpoint de classificação é `/v1/competitions/premier-league/seasons/2026/table`.
 - Próximos jogos: `/v1/fixtures?competition=premier-league&per_page=1000`.
 
